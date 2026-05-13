@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>选股作战室 — 抢筹池 &amp; 溢价池</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#0a0e17;--card:#131a2b;--card2:#1a2235;--border:#1e2d4a;
+  --red:#ef4444;--green:#22c55e;--gold:#f59e0b;--blue:#3b82f6;
+  --cyan:#06b6d4;--purple:#a855f7;--pink:#ec4899;
+  --text:#e2e8f0;--dim:#64748b;--white:#fff;
+}
+body{background:var(--bg);color:var(--text);font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;min-height:100vh;overflow-x:hidden}
+a{color:var(--cyan);text-decoration:none}
+
+/* Header */
+.header{background:linear-gradient(135deg,#0f1729,#1a1040);border-bottom:1px solid var(--border);padding:16px 24px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:100}
+.header-left{display:flex;align-items:center;gap:16px}
+.logo{font-size:20px;font-weight:700;background:linear-gradient(135deg,var(--gold),var(--red));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.date-badge{background:var(--card2);border:1px solid var(--border);border-radius:8px;padding:6px 12px;font-size:13px;color:var(--dim)}
+.run-btn{background:linear-gradient(135deg,var(--gold),#d97706);color:#000;font-weight:700;border:none;border-radius:10px;padding:10px 24px;font-size:14px;cursor:pointer;transition:all .2s}
+.run-btn:hover{transform:translateY(-1px);box-shadow:0 4px 20px rgba(245,158,11,.4)}
+.run-btn:active{transform:scale(.97)}
+.header-stats{display:flex;gap:16px;align-items:center}
+.stat-chip{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:6px 14px;font-size:13px;display:flex;align-items:center;gap:6px}
+.stat-chip .num{font-weight:700;font-size:16px}
+.stat-chip.hot .num{color:var(--red)}
+.stat-chip.gold .num{color:var(--gold)}
+.stat-chip.green .num{color:var(--green)}
+
+/* Layout */
+.layout{display:grid;grid-template-columns:1fr 340px;gap:0;min-height:calc(100vh - 60px)}
+
+/* Main */
+.main{padding:20px;overflow-y:auto}
+.pool-tabs{display:flex;gap:4px;margin-bottom:20px;background:var(--card);border-radius:12px;padding:4px;border:1px solid var(--border)}
+.pool-tab{flex:1;padding:12px 16px;border-radius:10px;text-align:center;cursor:pointer;font-weight:600;font-size:14px;transition:all .2s;color:var(--dim);display:flex;align-items:center;justify-content:center;gap:8px}
+.pool-tab.active{background:linear-gradient(135deg,rgba(239,68,68,.15),rgba(245,158,11,.15));color:var(--white);border:1px solid rgba(239,68,68,.3)}
+.pool-tab:hover:not(.active){color:var(--text);background:var(--card2)}
+.pool-tab .count{background:var(--red);color:#fff;border-radius:10px;padding:2px 8px;font-size:11px;font-weight:700}
+.pool-tab.premium.active{background:linear-gradient(135deg,rgba(59,130,246,.15),rgba(6,182,212,.15));border-color:rgba(59,130,246,.3)}
+.pool-tab.premium .count{background:var(--blue)}
+
+/* Pool Header */
+.pool-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+.pool-title{font-size:18px;font-weight:700;display:flex;align-items:center;gap:8px}
+.pool-subtitle{font-size:13px;color:var(--dim);margin-top:2px}
+.sort-select{background:var(--card2);border:1px solid var(--border);border-radius:8px;padding:6px 12px;color:var(--text);font-size:13px;cursor:pointer}
+
+/* Stock Card */
+.stock-card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:20px;margin-bottom:14px;transition:all .2s;position:relative;overflow:hidden}
+.stock-card:hover{border-color:rgba(245,158,11,.3);box-shadow:0 4px 24px rgba(0,0,0,.3)}
+.stock-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px}
+.stock-card.tier-s::before{background:linear-gradient(90deg,var(--gold),var(--red))}
+.stock-card.tier-a::before{background:linear-gradient(90deg,var(--red),var(--pink))}
+.stock-card.tier-b::before{background:linear-gradient(90deg,var(--blue),var(--cyan))}
+
+.card-top{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:14px}
+.stock-info{display:flex;align-items:center;gap:12px}
+.rank-badge{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px}
+.rank-1{background:linear-gradient(135deg,#fbbf24,#f59e0b);color:#000}
+.rank-2{background:linear-gradient(135deg,#94a3b8,#64748b);color:#000}
+.rank-3{background:linear-gradient(135deg,#d97706,#92400e);color:#fff}
+.rank-n{background:var(--card2);color:var(--dim);border:1px solid var(--border)}
+.stock-name{font-size:17px;font-weight:700}
+.stock-code{font-size:12px;color:var(--dim);margin-top:2px}
+.stock-tags{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.tag{padding:3px 8px;border-radius:6px;font-size:11px;font-weight:600}
+.tag-sector{background:rgba(168,85,247,.15);color:var(--purple);border:1px solid rgba(168,85,247,.3)}
+.tag-board{background:rgba(239,68,68,.15);color:var(--red);border:1px solid rgba(239,68,68,.3)}
+.tag-time{background:rgba(6,182,212,.15);color:var(--cyan);border:1px solid rgba(6,182,212,.3)}
+.tag-catalyst{background:rgba(245,158,11,.15);color:var(--gold);border:1px solid rgba(245,158,11,.3)}
+
+.score-section{display:flex;align-items:center;gap:12px}
+.total-score{font-size:32px;font-weight:800;line-height:1}
+.total-score.s-score{color:var(--gold)}
+.total-score.a-score{color:var(--red)}
+.total-score.b-score{color:var(--blue)}
+.score-label{font-size:11px;color:var(--dim)}
+.tier-badge{padding:4px 10px;border-radius:8px;font-size:12px;font-weight:700}
+.tier-s-badge{background:rgba(245,158,11,.15);color:var(--gold);border:1px solid rgba(245,158,11,.3)}
+.tier-a-badge{background:rgba(239,68,68,.15);color:var(--red);border:1px solid rgba(239,68,68,.3)}
+.tier-b-badge{background:rgba(59,130,246,.15);color:var(--blue);border:1px solid rgba(59,130,246,.3)}
+
+/* Factor Bars */
+.factors{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0}
+.factor{display:flex;align-items:center;gap:8px}
+.factor-label{font-size:12px;color:var(--dim);min-width:80px;white-space:nowrap}
+.factor-bar-bg{flex:1;height:8px;background:var(--bg);border-radius:4px;overflow:hidden;min-width:60px}
+.factor-bar{height:100%;border-radius:4px;transition:width .6s ease}
+.factor-bar.high{background:linear-gradient(90deg,var(--green),var(--cyan))}
+.factor-bar.mid{background:linear-gradient(90deg,var(--gold),#f59e0b)}
+.factor-bar.low{background:linear-gradient(90deg,var(--red),var(--pink))}
+.factor-val{font-size:12px;font-weight:600;min-width:28px;text-align:right}
+.factor-val.high{color:var(--green)}
+.factor-val.mid{color:var(--gold)}
+.factor-val.low{color:var(--red)}
+
+/* Summary Card */
+.summary-card{background:linear-gradient(135deg,rgba(245,158,11,.08),rgba(239,68,68,.05));border:1px solid rgba(245,158,11,.2);border-radius:12px;padding:14px 16px;margin:14px 0}
+.summary-title{font-size:13px;font-weight:700;color:var(--gold);margin-bottom:6px;display:flex;align-items:center;gap:6px}
+.summary-text{font-size:13px;line-height:1.7;color:var(--text)}
+.risk-box{background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.2);border-radius:10px;padding:10px 14px;margin-top:10px;font-size:12px;color:var(--red);line-height:1.6}
+
+/* Card Actions */
+.card-actions{display:flex;gap:8px;margin-top:14px}
+.btn{padding:8px 16px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;transition:all .2s;border:none}
+.btn-watch{background:linear-gradient(135deg,var(--gold),#d97706);color:#000}
+.btn-watch:hover{box-shadow:0 2px 12px rgba(245,158,11,.4)}
+.btn-watch.added{background:var(--card2);color:var(--green);border:1px solid rgba(34,197,94,.3)}
+.btn-detail{background:var(--card2);color:var(--text);border:1px solid var(--border)}
+.btn-detail:hover{border-color:var(--cyan);color:var(--cyan)}
+
+/* Right Sidebar */
+.sidebar{background:var(--card);border-left:1px solid var(--border);padding:20px;overflow-y:auto}
+.sidebar-section{margin-bottom:24px}
+.sidebar-title{font-size:14px;font-weight:700;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.sidebar-title .icon{font-size:16px}
+
+/* Watchlist */
+.watch-empty{text-align:center;padding:24px;color:var(--dim);font-size:13px}
+.watch-item{background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;transition:all .2s}
+.watch-item:hover{border-color:var(--gold)}
+.watch-item-left{display:flex;align-items:center;gap:10px}
+.watch-dot{width:8px;height:8px;border-radius:50%;background:var(--gold)}
+.watch-name{font-size:13px;font-weight:600}
+.watch-reason{font-size:11px;color:var(--dim);margin-top:2px}
+.watch-remove{background:none;border:none;color:var(--dim);cursor:pointer;font-size:14px;padding:4px}
+.watch-remove:hover{color:var(--red)}
+
+/* Stats */
+.stats-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stat-card{background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:12px;text-align:center}
+.stat-val{font-size:20px;font-weight:800}
+.stat-label{font-size:11px;color:var(--dim);margin-top:4px}
+
+/* Factor Weight Config */
+.weight-row{display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.04)}
+.weight-name{font-size:12px;color:var(--dim)}
+.weight-bar{width:80px;height:6px;background:var(--bg);border-radius:3px;overflow:hidden}
+.weight-fill{height:100%;border-radius:3px;background:var(--cyan)}
+.weight-val{font-size:12px;font-weight:600;color:var(--cyan);min-width:30px;text-align:right}
+
+/* Compliance */
+.compliance{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px;margin-top:20px;font-size:11px;color:var(--dim);line-height:1.6}
+
+/* Loading */
+.loading-overlay{position:fixed;inset:0;background:rgba(10,14,23,.9);display:flex;align-items:center;justify-content:center;z-index:200;opacity:0;pointer-events:none;transition:opacity .3s}
+.loading-overlay.show{opacity:1;pointer-events:all}
+.loading-content{text-align:center}
+.spinner{width:48px;height:48px;border:3px solid var(--border);border-top-color:var(--gold);border-radius:50%;animation:spin 1s linear infinite;margin:0 auto 16px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loading-text{font-size:14px;color:var(--dim)}
+.loading-detail{font-size:12px;color:var(--dim);margin-top:8px;opacity:.6}
+
+/* Toast */
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(80px);background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:12px 20px;font-size:13px;z-index:300;transition:all .3s;display:flex;align-items:center;gap:8px;box-shadow:0 8px 32px rgba(0,0,0,.4)}
+.toast.show{transform:translateX(-50%) translateY(0)}
+.toast.success{border-color:rgba(34,197,94,.3)}
+.toast.success .toast-icon{color:var(--green)}
+
+/* Responsive */
+@media(max-width:1100px){
+  .layout{grid-template-columns:1fr}
+  .sidebar{display:none}
+}
+
+/* Animations */
+@keyframes slideUp{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+.stock-card{animation:slideUp .4s ease forwards}
+.stock-card:nth-child(2){animation-delay:.05s}
+.stock-card:nth-child(3){animation-delay:.1s}
+.stock-card:nth-child(4){animation-delay:.15s}
+.stock-card:nth-child(5){animation-delay:.2s}
+.stock-card:nth-child(6){animation-delay:.25s}
+.stock-card:nth-child(7){animation-delay:.3s}
+.stock-card:nth-child(8){animation-delay:.35s}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-left">
+    <div class="logo">选股作战室</div>
+    <div class="date-badge" id="dateBadge"></div>
+  </div>
+  <div class="header-stats">
+    <div class="stat-chip hot"><span>抢筹池</span><span class="num" id="grabCount">0</span><span>只</span></div>
+    <div class="stat-chip gold"><span>溢价池</span><span class="num" id="premiumCount">0</span><span>只</span></div>
+    <div class="stat-chip green"><span>已加自选</span><span class="num" id="watchCount">0</span><span>只</span></div>
+    <button class="run-btn" onclick="runSelection()">运行选股</button>
+  </div>
+</div>
+
+<div class="layout">
+  <div class="main">
+    <!-- Pool Tabs -->
+    <div class="pool-tabs">
+      <div class="pool-tab active" id="tabGrab" onclick="switchPool('grab')">
+        <span>🔥 次日抢筹池</span>
+        <span class="count" id="tabGrabCount">0</span>
+      </div>
+      <div class="pool-tab premium" id="tabPremium" onclick="switchPool('premium')">
+        <span>💰 高概率溢价池</span>
+        <span class="count" id="tabPremiumCount">0</span>
+      </div>
+    </div>
+
+    <!-- Pool Content -->
+    <div id="poolContent"></div>
+
+    <!-- Compliance -->
+    <div class="compliance">
+      <strong>免责声明：</strong>本工具基于历史数据统计和量化因子模型生成选股参考池，不构成任何投资建议。模型结果仅供参考，不保证未来收益。股市有风险，投资需谨慎。请根据自身风险承受能力独立做出投资决策。
+    </div>
+  </div>
+
+  <!-- Sidebar -->
+  <div class="sidebar">
+    <div class="sidebar-section">
+      <div class="sidebar-title"><span class="icon">⭐</span> 我的自选</div>
+      <div id="watchlist">
+        <div class="watch-empty">点击股票卡片上的「加入自选」<br>明日开盘前可推送提醒</div>
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-title"><span class="icon">📊</span> 今日统计</div>
+      <div class="stats-grid">
+        <div class="stat-card"><div class="stat-val" style="color:var(--red)" id="statLimit">0</div><div class="stat-label">涨停家数</div></div>
+        <div class="stat-card"><div class="stat-val" style="color:var(--green)" id="statFall">0</div><div class="stat-label">跌停家数</div></div>
+        <div class="stat-card"><div class="stat-val" style="color:var(--gold)" id="statS">0</div><div class="stat-label">S级精选</div></div>
+        <div class="stat-card"><div class="stat-val" style="color:var(--cyan)" id="statHit">0%</div><div class="stat-label">昨日命中率</div></div>
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-title"><span class="icon">⚙️</span> 因子权重（抢筹池）</div>
+      <div id="grabWeights"></div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-title"><span class="icon">⚙️</span> 因子权重（溢价池）</div>
+      <div id="premiumWeights"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Loading -->
+<div class="loading-overlay" id="loading">
+  <div class="loading-content">
+    <div class="spinner"></div>
+    <div class="loading-text">正在运行选股引擎...</div>
+    <div class="loading-detail" id="loadingDetail">扫描今日涨停板数据</div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast">
+  <span class="toast-icon">✓</span>
+  <span class="toast-text"></span>
+</div>
+
+<script>
+// ======================== 抢筹因子定义 ========================
+const GRAB_FACTORS = {
+  tailGrab:    { name:'尾盘抢筹', weight:20, desc:'最后15分钟量占全天20%+且拉升2%+' },
+  sealRatio:   { name:'封单强度', weight:20, desc:'封单金额/流通市值比' },
+  limitTime:   { name:'涨停时间', weight:18, desc:'10:30前涨停高分，越早越高' },
+  boardCount:  { name:'板数定位', weight:12, desc:'非一字首板/换手二板最优' },
+  sectorStrong:{ name:'板块强度', weight:14, desc:'所属概念涨停≥5家且无跌停' },
+  dragonTiger: { name:'龙虎榜',   weight:10, desc:'知名游资净买入，无机构大卖' },
+  catalyst:    { name:'消息催化', weight:6,  desc:'盘后利好公告加分' }
+};
+
+// ======================== 溢价因子定义 ========================
+const PREMIUM_FACTORS = {
+  maCross:     { name:'均线共振', weight:22, desc:'5日上穿10日，回踩不破' },
+  volPrice:    { name:'量价配合', weight:22, desc:'放量1.5倍+收阳线' },
+  limitBreak:  { name:'炸板反包', weight:18, desc:'炸板但收涨5%+，未破均线' },
+  shrinkAdj:   { name:'缩量调整', weight:14, desc:'涨停后缩量2-3天再放量' },
+  northbound:  { name:'北向加仓', weight:12, desc:'3日北向净流入/机构调研' },
+  reverseCore: { name:'反核信号', weight:12, desc:'跌停撬板，尾盘大单介入' }
+};
+
+// ======================== 模拟数据 ========================
+const GRAB_STOCKS = [
+  {
+    code:'SH603***', name:'XX股份', sector:'机器人', board:'首板', limitTime:'9:42',
+    scores:{tailGrab:85,sealRatio:92,limitTime:95,boardCount:80,sectorStrong:90,dragonTiger:78,catalyst:60},
+    summary:'机器人概念龙头，早盘9:42一字封死，封单/流通市值达8.3%，尾盘未放量说明筹码锁定良好。板块今日7只涨停排名第一，无跌停票。龙虎榜显示知名游资席位净买入1.2亿。',
+    risk:'若明早竞价量能低于昨日竞价50%以上，说明资金接力意愿不足，放弃关注。板块若出现2只以上跌停，警惕退潮。',
+    catalyst:'盘后公告：获某头部机器人企业核心零部件订单'
+  },
+  {
+    code:'SZ002***', name:'YY科技', sector:'半导体', board:'换手二板', limitTime:'10:08',
+    scores:{tailGrab:72,sealRatio:75,limitTime:80,boardCount:88,sectorStrong:70,dragonTiger:85,catalyst:90},
+    summary:'半导体设备方向换手二板，昨日首板今天高开回踩后二次封板，换手率18%充分换手。龙虎榜3家知名游资席位买入，无机构卖出。盘后公告业绩预增120%-150%。',
+    risk:'二板票次日溢价率波动较大，若竞价高开超过5%注意控制仓位。半导体板块近期轮动快，注意板块退潮风险。',
+    catalyst:'业绩预增120%-150%，超市场预期'
+  },
+  {
+    code:'SZ300***', name:'ZZ新材', sector:'固态电池', board:'首板', limitTime:'9:55',
+    scores:{tailGrab:65,sealRatio:68,limitTime:82,boardCount:80,sectorStrong:75,dragonTiger:70,catalyst:55},
+    summary:'固态电池概念首板，9:55封板后全天未开板。板块今日5只涨停，属于当日第二强方向。尾盘有小幅放量但未炸板，资金态度坚决。',
+    risk:'固态电池概念近期有反复，关注明日板块是否继续发酵。若板块明日低于3只涨停，可能是一日游行情。',
+    catalyst:'无特别消息，属于板块联动'
+  },
+  {
+    code:'SH688***', name:'AA智能', sector:'AI应用', board:'首板', limitTime:'10:25',
+    scores:{tailGrab:88,sealRatio:60,limitTime:70,boardCount:80,sectorStrong:65,dragonTiger:72,catalyst:75},
+    summary:'AI应用方向首板，下午尾盘出现明显的抢筹信号——最后15分钟成交量占全天22%，价格拉升3.1%。封单比例偏低但尾盘资金态度积极。盘后有机构调研公告。',
+    risk:'封单强度不足是最大隐患，明日需要观察开盘后前15分钟的承接力度。若开盘即大幅回落，说明尾盘抢筹资金在出货。',
+    catalyst:'盘后披露机构调研纪要，多家基金关注'
+  },
+  {
+    code:'SZ001***', name:'BB装备', sector:'军工', board:'首板', limitTime:'14:52',
+    scores:{tailGrab:92,sealRatio:55,limitTime:40,boardCount:80,sectorStrong:60,dragonTiger:68,catalyst:70},
+    summary:'军工方向尾盘急拉封板，最后15分钟成交量占比高达28%，典型的尾盘抢筹模式。虽然封板时间很晚（14:52），但量价配合度高。龙虎榜显示有知名游资介入。',
+    risk:'尾盘封板次日溢价率统计上偏低（约45%），需要明日竞价量能配合。若竞价缩量低开，大概率是尾盘资金的T+1出货行为。',
+    catalyst:'军工板块政策预期'
+  },
+  {
+    code:'SH600***', name:'CC药业', sector:'创新药', board:'首板', limitTime:'9:38',
+    scores:{tailGrab:55,sealRatio:85,limitTime:92,boardCount:80,sectorStrong:55,dragonTiger:80,catalyst:95},
+    summary:'创新药龙头早盘9:38快速封板，封单/流通市值高达9.1%，全天未开板。盘后公告核心药物获FDA突破性疗法认定，属于重磅利好。龙虎榜机构净买入。',
+    risk:'利好公告兑现后，需警惕「买预期卖事实」。明日若高开超过7%，追高风险较大。创新药板块联动性较弱，个股行情为主。',
+    catalyst:'核心药物获FDA突破性疗法认定'
+  },
+  {
+    code:'SZ003***', name:'DD传媒', sector:'短剧/AIGC', board:'换手二板', limitTime:'11:02',
+    scores:{tailGrab:60,sealRatio:62,limitTime:65,boardCount:85,sectorStrong:58,dragonTiger:75,catalyst:50},
+    summary:'短剧/AIGC方向换手二板，上午11点封板。昨日首板今天高开震荡后回封，换手率22%充分换手。板块虽不算最强但持续性尚可，连续3天有涨停票出现。',
+    risk:'AIGC概念轮动快，二板票的溢价率方差大。明日关注竞价是否能维持平开或小幅高开，大幅高开反而容易被砸。',
+    catalyst:'无特别消息，板块情绪延续'
+  }
+];
+
+const PREMIUM_STOCKS = [
+  {
+    code:'SH601***', name:'EE科技', sector:'光伏', board:'技术面',
+    scores:{maCross:90,volPrice:88,limitBreak:60,shrinkAdj:85,northbound:78,reverseCore:40},
+    summary:'光伏组件龙头，5日线上穿10日线形成金叉，今日回踩5日线后放量拉起，成交量达5日均量的2.1倍收阳线。此前涨停后缩量调整3天，今日量能再度放大，典型的「涨停后洗盘完毕」形态。近3日北向资金持续净买入。',
+    risk:'上方有前期高点压力位，明日冲高至该位置可能遇阻。光伏板块整体仍在震荡区间，若大盘走弱可能拖累。',
+    pressure:'前期高点 28.80元'
+  },
+  {
+    code:'SZ002***', name:'FF新能', sector:'储能', board:'炸板反包',
+    scores:{maCross:72,volPrice:80,limitBreak:92,shrinkAdj:65,northbound:55,reverseCore:50},
+    summary:'储能方向昨日涨停今日炸板，但收盘仍涨6.8%，且全天未跌破分时均线。炸板反包是强势信号——说明虽然有资金在涨停板出货，但下方承接力度更强。成交量较昨日放大40%，换手充分。',
+    risk:'炸板反包次日的溢价率约55-60%，并非稳赚。若明日低开超过2%，反包逻辑失效，应及时止损。',
+    pressure:'昨日涨停价 15.60元'
+  },
+  {
+    code:'SH688***', name:'GG芯片', sector:'芯片设计', board:'缩量企稳',
+    scores:{maCross:82,volPrice:75,limitBreak:45,shrinkAdj:92,northbound:85,reverseCore:30},
+    summary:'芯片设计龙头，前期涨停后连续缩量调整4天，今日量能重新放大至5日均量1.6倍。5日线和10日线在高位粘合即将选择方向，北向资金近5日累计净买入2.3亿。机构近期密集调研。',
+    risk:'均线粘合后方向选择不确定，若明日继续缩量则可能向下突破。关注明日开盘后30分钟的方向确认。',
+    pressure:'前高 68.50元'
+  },
+  {
+    code:'SZ300***', name:'HH生物', sector:'CXO', board:'北向加仓',
+    scores:{maCross:68,volPrice:70,limitBreak:40,shrinkAdj:60,northbound:95,reverseCore:35},
+    summary:'CXO龙头，基本面优质但近期涨幅不大。北向资金连续5日净买入累计4.1亿，持股比例创年内新高。技术面上股价在20日线获得支撑后小幅放量，量价关系健康。',
+    risk:'CXO板块整体估值仍在修复中，短期弹性可能不如热门题材。适合中线布局而非短线博弈。',
+    pressure:'年线位置 42.00元'
+  },
+  {
+    code:'SH600***', name:'JJ汽车', sector:'智能驾驶', board:'反核信号',
+    scores:{maCross:55,volPrice:65,limitBreak:50,shrinkAdj:45,northbound:60,reverseCore:95},
+    summary:'智能驾驶方向昨日一字跌停，今日尾盘出现明显的大单撬板信号——最后20分钟出现3笔万手买单，收盘跌幅收窄至-3.2%。这是典型的「反核」信号，说明有资金在跌停板抄底。',
+    risk:'反核信号成功率约50%，属于高风险高回报类型。明日若继续低开，抄底资金可能割肉离场导致二次杀跌。只适合仓位较轻的投资者试探性参与。',
+    pressure:'昨日跌停价 22.10元'
+  },
+  {
+    code:'SZ001***', name:'KK材料', sector:'碳纤维', board:'均线共振',
+    scores:{maCross:95,volPrice:82,limitBreak:55,shrinkAdj:78,northbound:70,reverseCore:30},
+    summary:'碳纤维龙头，5日线刚刚上穿10日线形成金叉，同时20日线向上倾斜，三线多头排列初现。今日回踩5日线后放量收阳，成交量为5日均量的1.8倍。技术形态教科书级别。',
+    risk:'碳纤维板块容量较小，个股容易被游资操控。注意明日若放量滞涨，可能是短线资金出货信号。',
+    pressure:'前高 35.20元'
+  }
+];
+
+// ======================== 状态 ========================
+let currentPool = 'grab';
+let watchlist = [];
+
+// ======================== 渲染 ========================
+function init(){
+  // Date
+  const now = new Date();
+  document.getElementById('dateBadge').textContent =
+    `${now.getFullYear()}/${String(now.getMonth()+1).padStart(2,'0')}/${String(now.getDate()).padStart(2,'0')} 收盘后选股`;
+
+  // Stats
+  document.getElementById('statLimit').textContent = '68';
+  document.getElementById('statFall').textContent = '12';
+  document.getElementById('statS').textContent = '3';
+  document.getElementById('statHit').textContent = '72%';
+
+  renderWeights('grabWeights', GRAB_FACTORS);
+  renderWeights('premiumWeights', PREMIUM_FACTORS);
+  renderPool();
+}
+
+function renderWeights(containerId, factors){
+  const el = document.getElementById(containerId);
+  el.innerHTML = Object.entries(factors).map(([k,f])=>`
+    <div class="weight-row">
+      <span class="weight-name">${f.name}</span>
+      <div class="weight-bar"><div class="weight-fill" style="width:${f.weight*4}px"></div></div>
+      <span class="weight-val">${f.weight}%</span>
+    </div>
+  `).join('');
+}
+
+function calcTotalScore(scores, factors){
+  let total = 0;
+  for(const[k,v] of Object.entries(scores)){
+    total += v * (factors[k]?.weight || 0) / 100;
+  }
+  return Math.round(total);
+}
+
+function getTier(score){
+  if(score >= 80) return 's';
+  if(score >= 65) return 'a';
+  return 'b';
+}
+
+function renderPool(){
+  const stocks = currentPool === 'grab' ? GRAB_STOCKS : PREMIUM_STOCKS;
+  const factors = currentPool === 'grab' ? GRAB_FACTORS : PREMIUM_FACTORS;
+  const container = document.getElementById('poolContent');
+
+  // Sort by score desc
+  const sorted = stocks.map(s=>({
+    ...s,
+    total: calcTotalScore(s.scores, factors),
+    tier: getTier(calcTotalScore(s.scores, factors))
+  })).sort((a,b)=>b.total-a.total);
+
+  // Update counts
+  document.getElementById('grabCount').textContent = GRAB_STOCKS.length;
+  document.getElementById('premiumCount').textContent = PREMIUM_STOCKS.length;
+  document.getElementById('tabGrabCount').textContent = GRAB_STOCKS.length;
+  document.getElementById('tabPremiumCount').textContent = PREMIUM_STOCKS.length;
+
+  // Pool header
+  const isGrab = currentPool === 'grab';
+  let html = `
+    <div class="pool-header">
+      <div>
+        <div class="pool-title">${isGrab?'🔥 次日大概率抢筹股票池':'💰 高概率溢价股票池'}</div>
+        <div class="pool-subtitle">${isGrab?'今日收盘后扫描，找出明天开盘大概率被资金抢筹的票':'今日买入后，明天有较高概率在盘中冲高给出溢价空间'}</div>
+      </div>
+      <select class="sort-select" onchange="renderPool()">
+        <option value="score">按综合评分排序</option>
+        <option value="sector">按板块强度排序</option>
+      </select>
+    </div>
+  `;
+
+  sorted.forEach((s,i)=>{
+    const tierClass = `tier-${s.tier}`;
+    const rankClass = i<3 ? `rank-${i+1}` : 'rank-n';
+    const factorsHtml = Object.entries(s.scores).map(([k,v])=>{
+      const f = factors[k];
+      const level = v>=80?'high':v>=60?'mid':'low';
+      return `<div class="factor">
+        <span class="factor-label">${f.name}</span>
+        <div class="factor-bar-bg"><div class="factor-bar ${level}" style="width:${v}%"></div></div>
+        <span class="factor-val ${level}">${v}</span>
+      </div>`;
+    }).join('');
+
+    const tags = [
+      `<span class="tag tag-sector">${s.sector}</span>`,
+      `<span class="tag tag-board">${s.board}</span>`
+    ];
+    if(s.limitTime) tags.push(`<span class="tag tag-time">封板 ${s.limitTime}</span>`);
+    if(s.catalyst) tags.push(`<span class="tag tag-catalyst">有催化</span>`);
+
+    const inWatch = watchlist.some(w=>w.code===s.code);
+    const pressureHtml = s.pressure ? `<div style="font-size:12px;color:var(--cyan);margin-top:8px">🎯 参考压力位：${s.pressure}</div>` : '';
+
+    html += `
+    <div class="stock-card ${tierClass}">
+      <div class="card-top">
+        <div class="stock-info">
+          <div class="rank-badge ${rankClass}">${i+1}</div>
+          <div>
+            <div class="stock-name">${s.name}</div>
+            <div class="stock-code">${s.code}</div>
+            <div class="stock-tags">${tags.join('')}</div>
+          </div>
+        </div>
+        <div class="score-section">
+          <div>
+            <div class="total-score ${tierClass}-score">${s.total}</div>
+            <div class="score-label">综合评分</div>
+          </div>
+          <span class="tier-badge ${tierClass}-badge">${s.tier.toUpperCase()}级</span>
+        </div>
+      </div>
+
+      <div class="factors">${factorsHtml}</div>
+
+      <div class="summary-card">
+        <div class="summary-title">📝 关注逻辑</div>
+        <div class="summary-text">${s.summary}</div>
+        ${pressureHtml}
+      </div>
+
+      <div class="risk-box">
+        ⚠️ <strong>风险提示：</strong>${s.risk}
+      </div>
+
+      <div class="card-actions">
+        <button class="btn btn-watch ${inWatch?'added':''}" onclick="toggleWatch('${s.code}','${s.name}','${s.sector}','${s.tier}',this)">
+          ${inWatch?'✓ 已加自选':'⭐ 加入自选'}
+        </button>
+        <button class="btn btn-detail" onclick="showDetail('${s.code}')">查看详情</button>
+      </div>
+    </div>`;
+  });
+
+  container.innerHTML = html;
+}
+
+function switchPool(pool){
+  currentPool = pool;
+  document.getElementById('tabGrab').classList.toggle('active', pool==='grab');
+  document.getElementById('tabPremium').classList.toggle('active', pool==='premium');
+  renderPool();
+}
+
+function toggleWatch(code, name, sector, tier, btn){
+  const idx = watchlist.findIndex(w=>w.code===code);
+  if(idx>=0){
+    watchlist.splice(idx,1);
+    btn.classList.remove('added');
+    btn.textContent = '⭐ 加入自选';
+    showToast('已移出自选');
+  } else {
+    watchlist.push({code,name,sector,tier,addedAt:new Date()});
+    btn.classList.add('added');
+    btn.textContent = '✓ 已加自选';
+    showToast(`已加入自选：${name}`);
+  }
+  renderWatchlist();
+  document.getElementById('watchCount').textContent = watchlist.length;
+}
+
+function renderWatchlist(){
+  const el = document.getElementById('watchlist');
+  if(watchlist.length===0){
+    el.innerHTML = '<div class="watch-empty">点击股票卡片上的「加入自选」<br>明日开盘前可推送提醒</div>';
+    return;
+  }
+  el.innerHTML = watchlist.map(w=>`
+    <div class="watch-item">
+      <div class="watch-item-left">
+        <div class="watch-dot" style="background:${w.tier==='s'?'var(--gold)':w.tier==='a'?'var(--red)':'var(--blue)'}"></div>
+        <div>
+          <div class="watch-name">${w.name}</div>
+          <div class="watch-reason">${w.sector} · ${w.tier.toUpperCase()}级</div>
+        </div>
+      </div>
+      <button class="watch-remove" onclick="removeWatch('${w.code}')">✕</button>
+    </div>
+  `).join('');
+}
+
+function removeWatch(code){
+  watchlist = watchlist.filter(w=>w.code!==code);
+  renderWatchlist();
+  renderPool();
+  document.getElementById('watchCount').textContent = watchlist.length;
+  showToast('已移出自选');
+}
+
+function showDetail(code){
+  showToast('详情页开发中...');
+}
+
+function showToast(text, type='success'){
+  const t = document.getElementById('toast');
+  t.querySelector('.toast-text').textContent = text;
+  t.className = `toast ${type} show`;
+  setTimeout(()=>t.classList.remove('show'), 2500);
+}
+
+async function runSelection(){
+  const loading = document.getElementById('loading');
+  const detail = document.getElementById('loadingDetail');
+  const steps = [
+    '扫描今日涨停板数据...',
+    '获取龙虎榜席位数据...',
+    '计算尾盘抢筹信号...',
+    '分析板块强度矩阵...',
+    '运行均线共振模型...',
+    '计算量价配合因子...',
+    '北向资金流向分析...',
+    '综合打分排序中...',
+    '生成关注逻辑摘要...',
+    '完成！'
+  ];
+  loading.classList.add('show');
+  for(let i=0;i<steps.length;i++){
+    detail.textContent = steps[i];
+    await new Promise(r=>setTimeout(r, 400+Math.random()*300));
+  }
+  loading.classList.remove('show');
+  showToast('选股完成！共找到 '+GRAB_STOCKS.length+' 只抢筹 + '+PREMIUM_STOCKS.length+' 只溢价');
+}
+
+// Init
+init();
+</script>
+</body>
+</html>

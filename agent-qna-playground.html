@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI 股票 Agent 问答 - Playground</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#0a0e14;--surface:#121820;--surface2:#1a2230;--border:#2a3444;
+  --text:#e0e8f0;--muted:#6b7a8d;--accent:#4dabf7;--accent2:#339af0;
+  --green:#51cf66;--red:#ff6b6b;--yellow:#fcc419;--orange:#ff922b;
+  --purple:#b197fc;--cyan:#66d9e8;
+}
+body{font-family:-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;background:var(--bg);color:var(--text);height:100vh;display:flex;flex-direction:column;overflow:hidden}
+
+/* Header */
+.header{padding:10px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;flex-shrink:0;background:var(--surface)}
+.header h1{font-size:15px;font-weight:600}
+.header .badge{background:linear-gradient(135deg,var(--accent),var(--purple));color:#fff;font-size:10px;padding:2px 8px;border-radius:10px;font-weight:600}
+.header .mode-btns{margin-left:auto;display:flex;gap:6px}
+.mode-btn{padding:4px 12px;border-radius:6px;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:11px;cursor:pointer;transition:all 0.2s}
+.mode-btn:hover{border-color:var(--accent);color:var(--text)}
+.mode-btn.active{background:var(--accent);color:#000;border-color:var(--accent);font-weight:600}
+
+/* Main */
+.main{flex:1;display:flex;overflow:hidden}
+
+/* Left: Agent panel */
+.agent-panel{width:380px;border-right:1px solid var(--border);display:flex;flex-direction:column;flex-shrink:0}
+
+/* Today's logic banner */
+.logic-banner{padding:12px 16px;background:linear-gradient(135deg,rgba(77,171,247,0.1),rgba(177,151,252,0.1));border-bottom:1px solid var(--border)}
+.logic-banner .title{font-size:11px;color:var(--accent);font-weight:600;margin-bottom:4px;display:flex;align-items:center;gap:4px}
+.logic-banner .text{font-size:12px;line-height:1.6;color:var(--text)}
+.logic-banner .text .hot{color:var(--orange);font-weight:600}
+.logic-banner .text .cool{color:var(--cyan)}
+
+/* Signal alerts */
+.signal-bar{padding:8px 16px;border-bottom:1px solid var(--border);display:flex;gap:6px;overflow-x:auto;flex-shrink:0}
+.signal-chip{padding:4px 10px;border-radius:12px;font-size:11px;white-space:nowrap;cursor:pointer;display:flex;align-items:center;gap:4px;transition:all 0.2s}
+.signal-chip.danger{background:rgba(255,107,107,0.15);color:var(--red);border:1px solid rgba(255,107,107,0.3)}
+.signal-chip.warn{background:rgba(255,196,25,0.15);color:var(--yellow);border:1px solid rgba(255,196,25,0.3)}
+.signal-chip.info{background:rgba(77,171,247,0.15);color:var(--accent);border:1px solid rgba(77,171,247,0.3)}
+.signal-chip .dot{width:6px;height:6px;border-radius:50%;flex-shrink:0}
+.signal-chip.danger .dot{background:var(--red)}
+.signal-chip.warn .dot{background:var(--yellow)}
+.signal-chip.info .dot{background:var(--accent)}
+
+/* Chat area */
+.chat-area{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+
+.msg{max-width:90%;padding:12px 16px;border-radius:14px;font-size:13px;line-height:1.7;animation:slideUp 0.3s ease}
+.msg.user{align-self:flex-end;background:var(--accent2);color:#fff;border-bottom-right-radius:4px}
+.msg.agent{align-self:flex-start;background:var(--surface2);border:1px solid var(--border);border-bottom-left-radius:4px}
+.msg.agent strong{color:var(--accent)}
+.msg.agent .highlight{color:var(--orange);font-weight:600}
+.msg.agent .good{color:var(--green)}
+.msg.agent .bad{color:var(--red)}
+
+/* Analysis card inside chat */
+.analysis-card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px;margin:8px 0;font-size:12px}
+.analysis-card .card-title{font-size:13px;font-weight:600;margin-bottom:8px;display:flex;align-items:center;gap:6px}
+.analysis-card .card-title .icon{width:20px;height:20px;border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:10px}
+.analysis-card .kv-row{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.03)}
+.analysis-card .kv-row:last-child{border:none}
+.analysis-card .kv-key{color:var(--muted)}
+.analysis-card .kv-val{font-family:monospace;font-weight:600}
+.analysis-card .kv-val.up{color:var(--green)}
+.analysis-card .kv-val.down{color:var(--red)}
+
+/* White language explanation */
+.plain-text{margin-top:8px;padding:8px 10px;background:rgba(77,171,247,0.06);border-left:3px solid var(--accent);border-radius:0 6px 6px 0;font-size:12px;color:var(--cyan);line-height:1.6}
+.plain-text::before{content:'💡 ';}
+
+/* Keyword tooltip */
+.keyword{color:var(--accent);cursor:pointer;border-bottom:1px dashed var(--accent);position:relative;display:inline-block}
+.keyword:hover{color:var(--cyan)}
+.keyword-tip{display:none;position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-size:11px;line-height:1.6;color:var(--text);width:220px;z-index:100;box-shadow:0 4px 12px rgba(0,0,0,0.3)}
+.keyword:hover .keyword-tip{display:block}
+.keyword-tip::after{content:'';position:absolute;top:100%;left:50%;transform:translateX(-50%);border:6px solid transparent;border-top-color:var(--border)}
+
+/* Board ranking */
+.board-rank{display:flex;flex-direction:column;gap:6px;margin:8px 0}
+.board-item{display:flex;align-items:center;gap:8px;padding:6px 10px;background:rgba(255,255,255,0.02);border-radius:6px;font-size:12px}
+.board-item .rank{width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700}
+.board-item .rank.r1{background:var(--orange);color:#000}
+.board-item .rank.r2{background:var(--yellow);color:#000}
+.board-item .rank.r3{background:var(--accent);color:#000}
+.board-item .name{flex:1;font-weight:500}
+.board-item .count{color:var(--muted);font-size:11px}
+.board-item .tag{font-size:10px;padding:1px 6px;border-radius:8px}
+.board-item .tag.hot{background:rgba(255,107,107,0.2);color:var(--red)}
+.board-item .tag.warm{background:rgba(255,196,25,0.2);color:var(--yellow)}
+
+/* Timeline */
+.timeline{position:relative;padding-left:20px;margin:8px 0}
+.timeline::before{content:'';position:absolute;left:6px;top:0;bottom:0;width:2px;background:var(--border)}
+.timeline-item{position:relative;padding:4px 0 12px 16px;font-size:12px}
+.timeline-item::before{content:'';position:absolute;left:-17px;top:8px;width:8px;height:8px;border-radius:50%;background:var(--accent);border:2px solid var(--bg)}
+.timeline-item .time{color:var(--accent);font-family:monospace;font-weight:600}
+.timeline-item .event{color:var(--text);margin-left:6px}
+.timeline-item .board-tag{color:var(--orange);font-weight:500}
+
+/* Quick questions */
+.quick-bar{padding:8px 16px;border-top:1px solid var(--border);display:flex;gap:6px;overflow-x:auto;flex-shrink:0;flex-wrap:nowrap}
+.quick-btn{padding:5px 12px;border-radius:16px;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:11px;cursor:pointer;white-space:nowrap;transition:all 0.2s}
+.quick-btn:hover{border-color:var(--accent);color:var(--text);background:rgba(77,171,247,0.08)}
+
+/* Input bar */
+.input-bar{padding:10px 16px;border-top:1px solid var(--border);display:flex;gap:8px;flex-shrink:0;background:var(--surface)}
+.input-bar input{flex:1;padding:8px 14px;background:var(--bg);border:1px solid var(--border);border-radius:20px;color:var(--text);font-size:13px;outline:none}
+.input-bar input:focus{border-color:var(--accent)}
+.input-bar input::placeholder{color:var(--muted)}
+.send-btn{padding:8px 16px;background:var(--accent);color:#000;border:none;border-radius:20px;font-size:13px;font-weight:600;cursor:pointer}
+.send-btn:hover{background:var(--accent2)}
+
+/* Right panel: Deep analysis */
+.right-panel{flex:1;display:flex;flex-direction:column;overflow:hidden}
+.right-header{padding:12px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;flex-shrink:0}
+.right-header .dot{width:8px;height:8px;border-radius:50%;background:var(--green)}
+.right-header span{font-size:12px;color:var(--muted)}
+.right-tabs{display:flex;gap:0;border-bottom:1px solid var(--border);flex-shrink:0}
+.right-tab{padding:8px 20px;font-size:12px;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;transition:all 0.2s}
+.right-tab:hover{color:var(--text)}
+.right-tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+.right-content{flex:1;overflow-y:auto;padding:20px}
+
+/* 2x2 Matrix */
+.matrix-wrap{position:relative;width:100%;max-width:400px;aspect-ratio:1;margin:0 auto}
+.matrix-axis-x,.matrix-axis-y{position:absolute;font-size:10px;color:var(--muted)}
+.matrix-axis-x{bottom:-20px;left:50%;transform:translateX(-50%)}
+.matrix-axis-y{top:50%;left:-24px;transform:translateY(-50%) rotate(-90deg);white-space:nowrap}
+.matrix-grid{width:100%;height:100%;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:2px;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.matrix-cell{padding:8px;display:flex;flex-wrap:wrap;align-content:flex-start;gap:4px;font-size:10px;position:relative}
+.matrix-cell.q1{background:rgba(81,207,102,0.08)}
+.matrix-cell.q2{background:rgba(255,196,25,0.08)}
+.matrix-cell.q3{background:rgba(77,171,247,0.08)}
+.matrix-cell.q4{background:rgba(255,107,107,0.08)}
+.matrix-cell .q-label{position:absolute;top:4px;right:6px;font-size:9px;color:var(--muted);opacity:0.6}
+.stock-dot{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:600;cursor:pointer;transition:transform 0.2s;position:relative}
+.stock-dot:hover{transform:scale(1.3);z-index:10}
+.stock-dot .dot-tip{display:none;position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:6px 10px;font-size:11px;white-space:nowrap;z-index:100}
+.stock-dot:hover .dot-tip{display:block}
+
+/* Watch pool */
+.watch-pool{display:flex;flex-direction:column;gap:8px}
+.watch-item{padding:12px;background:var(--surface);border:1px solid var(--border);border-radius:8px;display:flex;align-items:center;gap:12px;cursor:pointer;transition:all 0.2s}
+.watch-item:hover{border-color:var(--accent);background:var(--surface2)}
+.watch-item .w-icon{width:36px;height:36px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700}
+.watch-item .w-info{flex:1}
+.watch-item .w-name{font-size:13px;font-weight:600}
+.watch-item .w-reason{font-size:11px;color:var(--muted);margin-top:2px}
+.watch-item .w-price{text-align:right;font-family:monospace}
+.watch-item .w-price .p{font-size:14px;font-weight:600}
+.watch-item .w-price .c{font-size:11px}
+.watch-item .w-price .c.up{color:var(--green)}
+.watch-item .w-price .c.down{color:var(--red)}
+
+/* Compliance */
+.compliance{padding:10px 16px;border-top:1px solid var(--border);font-size:10px;color:var(--muted);text-align:center;flex-shrink:0;line-height:1.5}
+
+@keyframes slideUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+::-webkit-scrollbar{width:5px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>AI 股票 Agent</h1>
+  <span class="badge">v0.2 Agent Q&A</span>
+  <div class="mode-btns">
+    <button class="mode-btn active" onclick="switchMode('normal')">标准模式</button>
+    <button class="mode-btn" onclick="switchMode('beginner')">小白模式</button>
+    <button class="mode-btn" onclick="switchMode('review')">复盘模式</button>
+  </div>
+</div>
+
+<div class="main">
+  <!-- Left: Agent Chat -->
+  <div class="agent-panel">
+    <div class="logic-banner">
+      <div class="title">&#128293; 今日市场核心逻辑</div>
+      <div class="text">
+        今天市场核心逻辑是<span class="hot">机器人产业政策落地</span> + <span class="hot">算力需求催化</span>，
+        资金集中在<span class="hot">机器人概念</span>、<span class="cool">减速器</span>、<span class="cool">AI算力</span>三个板块。
+        全市场<span class="hot">42只涨停</span>，情绪偏暖。
+      </div>
+    </div>
+
+    <div class="signal-bar">
+      <div class="signal-chip danger" onclick="askSignal('abnormal')"><div class="dot"></div>严重异动 2只</div>
+      <div class="signal-chip warn" onclick="askSignal('volume')"><div class="dot"></div>涨停量比异常 5只</div>
+      <div class="signal-chip info" onclick="askSignal('sector')"><div class="dot"></div>板块轮动 3次</div>
+      <div class="signal-chip warn" onclick="askSignal('announce')"><div class="dot"></div>公告炸雷 1只</div>
+    </div>
+
+    <div class="chat-area" id="chatArea">
+      <!-- Welcome message -->
+      <div class="msg agent">
+        <strong>你好！我是你的 AI 投研助手</strong> 👋<br><br>
+        我可以帮你：<br>
+        · 分析任意股票的基本面、技术面<br>
+        · 计算明天的五日均线和异动预警<br>
+        · 解读板块轮动和资金流向<br>
+        · 用大白话解释专业术语<br><br>
+        你可以直接问我，或者点击下方快捷问题试试！
+      </div>
+    </div>
+
+    <div class="quick-bar">
+      <button class="quick-btn" onclick="askQuick('ma5')">帮我算茅台明天MA5</button>
+      <button class="quick-btn" onclick="askQuick('abnormal')">宁德时代异动预警</button>
+      <button class="quick-btn" onclick="askQuick('explain')">什么是量比？</button>
+      <button class="quick-btn" onclick="askQuick('sector')">今日板块轮动</button>
+      <button class="quick-btn" onclick="askQuick('comfort')">今天亏惨了怎么办</button>
+      <button class="quick-btn" onclick="askQuick('watch')">明日关注池</button>
+    </div>
+
+    <div class="input-bar">
+      <input type="text" id="userInput" placeholder="问我任何股票问题..." onkeydown="if(event.key==='Enter')sendMessage()">
+      <button class="send-btn" onclick="sendMessage()">发送</button>
+    </div>
+
+    <div class="compliance">
+      本平台所有信息均基于公开数据客观整理，不构成任何投资建议。投资有风险，决策需谨慎。
+    </div>
+  </div>
+
+  <!-- Right: Deep Analysis -->
+  <div class="right-panel">
+    <div class="right-header">
+      <div class="dot"></div>
+      <span>深度分析面板</span>
+    </div>
+    <div class="right-tabs">
+      <div class="right-tab active" onclick="switchTab(this,'tab-sector')">板块轮动</div>
+      <div class="right-tab" onclick="switchTab(this,'tab-matrix')">定位矩阵</div>
+      <div class="right-tab" onclick="switchTab(this,'tab-watch')">明日关注池</div>
+      <div class="right-tab" onclick="switchTab(this,'tab-backtest')">回测视角</div>
+    </div>
+    <div class="right-content">
+      <!-- Tab: Sector rotation -->
+      <div id="tab-sector" class="tab-pane">
+        <h3 style="font-size:14px;margin-bottom:12px">&#128293; 今日板块影响力排行</h3>
+        <div class="board-rank">
+          <div class="board-item"><span class="rank r1">1</span><span class="name">机器人概念</span><span class="tag hot">🔥 持续发酵</span><span class="count">7只涨停 · 龙头：拓斯达</span></div>
+          <div class="board-item"><span class="rank r2">2</span><span class="name">AI算力</span><span class="tag hot">🔥 持续发酵</span><span class="count">5只涨停 · 龙头：中际旭创</span></div>
+          <div class="board-item"><span class="rank r3">3</span><span class="name">减速器</span><span class="tag warm">🌶 一日游</span><span class="count">3只涨停 · 龙头：绿的谐波</span></div>
+          <div class="board-item"><span class="rank" style="background:var(--border);color:var(--muted)">4</span><span class="name">固态电池</span><span class="tag warm">🌶 一日游</span><span class="count">2只涨停 · 龙头：宁德时代</span></div>
+          <div class="board-item"><span class="rank" style="background:var(--border);color:var(--muted)">5</span><span class="name">半导体</span><span class="tag" style="background:rgba(77,171,247,0.15);color:var(--accent)">🧊 退潮</span><span class="count">1只涨停 · 龙头：中芯国际</span></div>
+        </div>
+
+        <h3 style="font-size:14px;margin:20px 0 12px">&#128337; 概念轮动时间线</h3>
+        <div class="timeline">
+          <div class="timeline-item"><span class="time">09:35</span> <span class="event"><span class="board-tag">机器人概念</span> 率先涨停，拓斯达一字板</span></div>
+          <div class="timeline-item"><span class="time">09:45</span> <span class="event"><span class="board-tag">AI算力</span> 跟涨，中际旭创拉升8%</span></div>
+          <div class="timeline-item"><span class="time">10:12</span> <span class="event"><span class="board-tag">减速器</span> 联动，绿的谐波封板</span></div>
+          <div class="timeline-item"><span class="time">11:00</span> <span class="event"><span class="board-tag">固态电池</span> 异动，宁德时代涨5%</span></div>
+          <div class="timeline-item"><span class="time">13:30</span> <span class="event">午<span class="board-tag">半导体</span> 尝试接力但失败，冲高回落</span></div>
+          <div class="timeline-item"><span class="time">14:20</span> <span class="event"><span class="board-tag">机器人概念</span> 尾盘再拉一波，资金回流</span></div>
+        </div>
+        <div class="plain-text">
+          今天资金节奏很清晰：<strong>机器人打头阵 → AI算力跟上 → 减速器联动</strong>。午后半导体想接力但没成功，说明资金还是更认可机器人这条主线。明天重点关注机器人概念能否延续，以及有没有新板块接棒。
+        </div>
+      </div>
+
+      <!-- Tab: Positioning matrix -->
+      <div id="tab-matrix" class="tab-pane" style="display:none">
+        <h3 style="font-size:14px;margin-bottom:8px">基本面 × 热度 定位矩阵</h3>
+        <p style="font-size:11px;color:var(--muted);margin-bottom:16px">横轴：市场热度（涨停/跌停次数） | 纵轴：盈利质量（ROE）<br>右上角 = 黄金象限（市场热 + 业绩好）</p>
+        <div class="matrix-wrap">
+          <div class="matrix-grid">
+            <div class="matrix-cell q2"><span class="q-label">冷+好</span>
+              <div class="stock-dot" style="background:rgba(77,171,247,0.3);color:var(--accent)">平<div class="dot-tip">中国平安 ROE:12% 热度:低</div></div>
+              <div class="stock-dot" style="background:rgba(77,171,247,0.3);color:var(--accent)">阿<div class="dot-tip">阿里巴巴 ROE:16% 热度:低</div></div>
+            </div>
+            <div class="matrix-cell q1"><span class="q-label">热+好</span>
+              <div class="stock-dot" style="background:rgba(81,207,102,0.4);color:var(--green)">茅<div class="dot-tip">贵州茅台 ROE:33% 热度:高</div></div>
+              <div class="stock-dot" style="background:rgba(81,207,102,0.4);color:var(--green)">宁<div class="dot-tip">宁德时代 ROE:28% 热度:高</div></div>
+              <div class="stock-dot" style="background:rgba(81,207,102,0.4);color:var(--green)">N<div class="dot-tip">英伟达 ROE:62% 热度:极高</div></div>
+            </div>
+            <div class="matrix-cell q3"><span class="q-label">冷+差</span>
+              <div class="stock-dot" style="background:rgba(102,217,232,0.3);color:var(--cyan)">五<div class="dot-tip">五粮液 ROE:28% 热度:中</div></div>
+            </div>
+            <div class="matrix-cell q4"><span class="q-label">热+差</span>
+              <div class="stock-dot" style="background:rgba(255,107,107,0.3);color:var(--red)">T<div class="dot-tip">特斯拉 ROE:25% 热度:高但亏损预期</div></div>
+              <div class="stock-dot" style="background:rgba(255,107,107,0.3);color:var(--red)">比<div class="dot-tip">比亚迪 ROE:20% 热度:高 负债率高</div></div>
+            </div>
+          </div>
+          <div class="matrix-axis-x">市场热度 →</div>
+          <div class="matrix-axis-y">盈利质量 →</div>
+        </div>
+        <div class="plain-text" style="margin-top:16px">
+          <strong>黄金象限（右上）</strong>：茅台、宁德时代、英伟达——市场关注度高且业绩扎实，是"既叫好又叫座"的标的。<strong>左上</strong>是被低估的优质股，<strong>右下</strong>是热门但基本面偏弱的，需要警惕追高风险。
+        </div>
+      </div>
+
+      <!-- Tab: Watch pool -->
+      <div id="tab-watch" class="tab-pane" style="display:none">
+        <h3 style="font-size:14px;margin-bottom:8px">明日关注池</h3>
+        <p style="font-size:11px;color:var(--muted);margin-bottom:16px">基于多因子筛选（技术形态+情绪+板块强度），仅供学习参考，不构成投资建议</p>
+        <div class="watch-pool">
+          <div class="watch-item">
+            <div class="w-icon" style="background:#e74c3c22;color:#e74c3c">茅</div>
+            <div class="w-info"><div class="w-name">贵州茅台 600519</div><div class="w-reason">五日均线上行+消费板块回暖+北向资金净流入</div></div>
+            <div class="w-price"><div class="p">1688.00</div><div class="c up">+2.35%</div></div>
+          </div>
+          <div class="watch-item">
+            <div class="w-icon" style="background:#2ecc7122;color:#2ecc71">宁</div>
+            <div class="w-info"><div class="w-name">宁德时代 300750</div><div class="w-reason">固态电池概念发酵+技术面突破前高+量能放大</div></div>
+            <div class="w-price"><div class="p">218.50</div><div class="c up">+3.78%</div></div>
+          </div>
+          <div class="watch-item">
+            <div class="w-icon" style="background:#76b90022;color:#76b900">N</div>
+            <div class="w-info"><div class="w-name">英伟达 NVDA</div><div class="w-reason">AI算力需求持续+业绩超预期+机构上调目标价</div></div>
+            <div class="w-price"><div class="p">875.40</div><div class="c up">+4.23%</div></div>
+          </div>
+          <div class="watch-item">
+            <div class="w-icon" style="background:#3498db22;color:#3498db">比</div>
+            <div class="w-info"><div class="w-name">比亚迪 002594</div><div class="w-reason">新能源汽车销量创新高+机器人概念联动</div></div>
+            <div class="w-price"><div class="p">278.30</div><div class="c up">+1.56%</div></div>
+          </div>
+        </div>
+        <div class="plain-text" style="margin-top:12px">
+          这些票是根据<strong>技术形态+市场情绪+板块强度</strong>三个维度筛出来的，不是推荐买入。你可以把它们加入自选股，明天观察走势再决定。
+        </div>
+      </div>
+
+      <!-- Tab: Backtest -->
+      <div id="tab-backtest" class="tab-pane" style="display:none">
+        <h3 style="font-size:14px;margin-bottom:8px">回测视角：类似情绪下的历史表现</h3>
+        <p style="font-size:11px;color:var(--muted);margin-bottom:16px">当前市场状态：42只涨停，情绪偏暖，机器人概念领涨</p>
+
+        <div class="analysis-card">
+          <div class="card-title"><div class="icon" style="background:rgba(77,171,247,0.15)">&#128200;</div>历史相似场景统计</div>
+          <div class="kv-row"><span class="kv-key">近1年相似场景</span><span class="kv-val">出现 8 次</span></div>
+          <div class="kv-row"><span class="kv-key">次日上涨概率</span><span class="kv-val up">62.5%（5/8）</span></div>
+          <div class="kv-row"><span class="kv-key">次日平均涨跌</span><span class="kv-val up">+0.83%</span></div>
+          <div class="kv-row"><span class="kv-key">3日内上涨概率</span><span class="kv-val up">75%（6/8）</span></div>
+          <div class="kv-row"><span class="kv-key">最大回撤</span><span class="kv-val down">-2.1%</span></div>
+        </div>
+
+        <div class="analysis-card" style="margin-top:12px">
+          <div class="card-title"><div class="icon" style="background:rgba(255,146,43,0.15)">&#128203;</div>近3次相似场景回顾</div>
+          <div class="kv-row"><span class="kv-key">2024-11-15</span><span class="kv-val up">次日 +1.2%</span></div>
+          <div class="kv-row"><span class="kv-key">2024-09-20</span><span class="kv-val down">次日 -0.5%</span></div>
+          <div class="kv-row"><span class="kv-key">2024-07-08</span><span class="kv-val up">次日 +2.1%</span></div>
+        </div>
+
+        <div class="plain-text" style="margin-top:12px">
+          历史不会简单重复，但会押韵。当前这种<strong>"多只涨停+主线明确+情绪偏暖"</strong>的组合，过去一年出现8次，其中5次第二天继续涨。但这只是统计规律，不是预测，每次市场环境都不同。
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const MESSAGES = {
+  ma5: {
+    user: '帮我算一下贵州茅台明天的五日均线',
+    agent: `好的，帮你算一下 <strong>贵州茅台(600519)</strong> 的五日均线预测：
+
+<div class="analysis-card">
+  <div class="card-title"><div class="icon" style="background:rgba(88,166,255,0.15)">&#8776;</div>五日均线(MA5)预测</div>
+  <div class="kv-row"><span class="kv-key">近5日收盘价</span><span class="kv-val">1620 → 1635 → 1655 → 1648 → 1688</span></div>
+  <div class="kv-row"><span class="kv-key">当前MA5</span><span class="kv-val">1649.20</span></div>
+  <div class="kv-row"><span class="kv-key">前一日MA5</span><span class="kv-val">1637.60</span></div>
+  <div class="kv-row"><span class="kv-key">趋势</span><span class="kv-val up">上行 ↑</span></div>
+  <div class="kv-row"><span class="kv-key">明日平盘时MA5</span><span class="kv-val">1656.80</span></div>
+  <div class="kv-row"><span class="kv-key">明日涨1%时MA5</span><span class="kv-val up">1660.17</span></div>
+  <div class="kv-row"><span class="kv-key">明日跌1%时MA5</span><span class="kv-val down">1653.43</span></div>
+</div>
+
+<div class="plain-text">
+  <strong>大白话：</strong>茅台的五日均线在往上走，说明最近5天平均买入成本在抬高，多头占优。明天即使平盘不动，MA5也会继续上升到1656.80。要想让MA5保持在当前水平(1649.20)，明天收盘价需要在 <strong>1659.80</strong> 元。
+</div>
+
+<strong>关键价位：</strong>明天收盘价 = 目标MA5 × 5 - 最近4天收盘价之和。如果想让MA5继续上行，明天至少要守住 <span class="highlight">1649</span> 以上。`
+  },
+
+  abnormal: {
+    user: '宁德时代会不会触发严重异动？',
+    agent: `帮你查一下 <strong>宁德时代(300750)</strong> 的异动预警情况：
+
+<div class="analysis-card">
+  <div class="card-title"><div class="icon" style="background:rgba(248,81,73,0.15)">&#9888;</div>严重异动预警（创业板）</div>
+  <div class="kv-row"><span class="kv-key">规则</span><span class="kv-val">10日涨幅≥100% 或 20日≥200%</span></div>
+  <div class="kv-row"><span class="kv-key">近10日累计涨幅</span><span class="kv-val">12.0%</span></div>
+  <div class="kv-row"><span class="kv-key">近20日累计涨幅</span><span class="kv-val">18.5%</span></div>
+  <div class="kv-row"><span class="kv-key">10日剩余空间</span><span class="kv-val up">88.0%</span></div>
+  <div class="kv-row"><span class="kv-key">20日剩余空间</span><span class="kv-val up">181.5%</span></div>
+  <div class="kv-row"><span class="kv-key">明日最高可涨</span><span class="kv-val" style="color:var(--orange)">273.13 元（+25.0%）</span></div>
+</div>
+
+<div class="plain-text">
+  <strong>结论：安全得很！</strong>宁德时代目前离异动红线还远着呢，10天才涨了12%，离100%的阈值还有88%的空间。明天就算涨停（创业板20%上限），也完全不会触发异动。可以放心关注。
+</div>
+
+<span class="good">✅ 当前处于安全区间</span>，距离异动红线非常远。不过如果连续大涨就要注意了，我会帮你盯着。`
+  },
+
+  explain: {
+    user: '什么是量比？帮我解释一下',
+    agent: `<strong>量比</strong>是一个衡量股票交易活跃度的指标，我用大白话给你解释：
+
+<div class="analysis-card">
+  <div class="card-title"><div class="icon" style="background:rgba(177,151,252,0.15)">&#128218;</div>量比 科普</div>
+  <div class="kv-row"><span class="kv-key">定义</span><span class="kv-val">当天每分钟成交量 ÷ 过去5天每分钟平均成交量</span></div>
+  <div class="kv-row"><span class="kv-key">公式</span><span class="kv-val">量比 = 现量 ÷ (5日均量 ÷ 240)</span></div>
+  <div class="kv-row"><span class="kv-key">正常范围</span><span class="kv-val">0.8 ~ 1.5</span></div>
+</div>
+
+<div class="plain-text">
+  <strong>通俗理解：</strong>量比就像"今天超市的人流量和往常比怎么样"。<br><br>
+  · <span class="good">量比 = 1.0</span>：今天和平时差不多，正常水平<br>
+  · <span class="highlight">量比 = 2.0</span>：今天人是平时的2倍，说明有大资金在活动<br>
+  · <span class="bad">量比 = 5.0+</span>：爆量了！要么是重大利好/利空，要么是主力在搞事情<br>
+  · 量比 < 0.5：冷冷清清，没人关注
+</div>
+
+<strong>举个例子：</strong>假如茅台过去5天平均每分钟成交100万元，今天每分钟成交了200万元，那量比就是2.0。这说明今天有<span class="highlight">异常多的资金</span>在买入或卖出，需要关注是不是有什么消息。
+
+<strong>小白记住一句话：</strong>量比突然变大（>2），说明有大事发生，要去看看是不是出了公告或消息。`
+  },
+
+  sector: {
+    user: '今天的板块轮动是怎样的？',
+    agent: `今天板块轮动节奏很清晰，我给你梳理一下时间线：
+
+<div class="analysis-card">
+  <div class="card-title"><div class="icon" style="background:rgba(255,146,43,0.15)">&#128293;</div>今日板块轮动</div>
+</div>
+
+<strong>09:35</strong> <span class="highlight">机器人概念</span>率先发动，拓斯达一字板涨停<br>
+<strong>09:45</strong> <span class="highlight">AI算力</span>跟涨，中际旭创拉升8%<br>
+<strong>10:12</strong> <span class="highlight">减速器</span>联动，绿的谐波封板<br>
+<strong>11:00</strong> <span class="highlight">固态电池</span>异动，宁德时代涨5%<br>
+<strong>13:30</strong> 半导体尝试接力但失败，冲高回落<br>
+<strong>14:20</strong> 机器人概念尾盘再拉一波，资金回流
+
+<div class="plain-text">
+  <strong>今天的核心逻辑：</strong>机器人产业政策落地 + 算力需求催化。资金从机器人→AI算力→减速器依次传导，形成了一条清晰的主线。午后半导体想接力但没成功，说明市场更认可机器人这条线。<br><br>
+  <strong>板块持续性判断：</strong><br>
+  · 🌶 <strong>一日游</strong>：减速器、固态电池（跟风为主）<br>
+  · 🔥 <strong>持续发酵</strong>：机器人概念、AI算力（政策+业绩双驱动）<br>
+  · 🧊 <strong>退潮</strong>：半导体（前期涨幅大，资金获利了结）
+</div>
+
+<strong>明天关注：</strong>机器人概念能否延续，以及有没有新板块接棒。如果明天机器人继续强势，说明主线确认；如果换新板块领涨，可能是轮动加速的信号。`
+  },
+
+  comfort: {
+    user: '今天亏惨了，怎么办啊...',
+    agent: `先深呼吸，我陪你看看情况 🤗
+
+<div class="analysis-card">
+  <div class="card-title"><div class="icon" style="background:rgba(81,207,102,0.15)">&#128155;</div>情绪镇定剂</div>
+  <div class="kv-row"><span class="kv-key">今日全市场涨跌比</span><span class="kv-val">2100:2800</span></div>
+  <div class="kv-row"><span class="kv-key">跌停家数</span><span class="kv-val">3家（不算多）</span></div>
+  <div class="kv-row"><span class="kv-key">历史相似场景</span><span class="kv-val">近1年出现12次</span></div>
+  <div class="kv-row"><span class="kv-key">3日内反弹概率</span><span class="kv-val up">66.7%（8/12）</span></div>
+  <div class="kv-row"><span class="kv-key">平均反弹幅度</span><span class="kv-val up">+1.5%</span></div>
+</div>
+
+<div class="plain-text">
+  <strong>先别急着割肉。</strong>今天虽然跌了，但从历史数据看，这种"普跌但跌停不多"的场景，过去一年出现12次，其中8次在3天内反弹了。市场没有出现恐慌性抛售，更像是正常调整。<br><br>
+  <strong>你可以这样做：</strong><br>
+  1. 先看看你持有的股票是不是基本面变坏了，如果只是跟随大盘调整，不用太担心<br>
+  2. 如果仓位太重，可以适当减一点，但不要在恐慌时全部清仓<br>
+  3. 关注明天开盘前有没有利好消息
+</div>
+
+记住：<span class="good">亏钱的时候最怕冲动操作</span>。历史上大多数"今天亏惨了"的人，如果能扛住不割肉，3天后都会好很多。当然，如果基本面确实出了问题，该止损还是要止损。
+
+要不要我帮你看看你持有的具体股票？我可以帮你分析一下是"正常调整"还是"真的出了问题"。`
+  },
+
+  watch: {
+    user: '明天有什么值得关注的股票？',
+    agent: `根据今天的市场情况，帮你筛了一个<strong>明日关注池</strong>（不是推荐买入，仅供学习参考）：
+
+<div class="analysis-card">
+  <div class="card-title"><div class="icon" style="background:rgba(77,171,247,0.15)">&#128065;</div>明日关注池 · 多因子筛选</div>
+  <div class="kv-row"><span class="kv-key">筛选维度</span><span class="kv-val">技术形态 + 情绪 + 板块强度</span></div>
+  <div class="kv-row"><span class="kv-key">筛选结果</span><span class="kv-val">4只</span></div>
+</div>
+
+<strong>1. 贵州茅台(600519)</strong> — 白酒龙头<br>
+关注理由：五日均线上行+消费板块回暖+北向资金净流入<br>
+当前价：<span class="good">1688.00 (+2.35%)</span>
+
+<strong>2. 宁德时代(300750)</strong> — 新能源龙头<br>
+关注理由：固态电池概念发酵+技术面突破前高+量能放大<br>
+当前价：<span class="good">218.50 (+3.78%)</span>
+
+<strong>3. 英伟达(NVDA)</strong> — AI算力龙头<br>
+关注理由：AI算力需求持续+业绩超预期+机构上调目标价<br>
+当前价：<span class="good">875.40 (+4.23%)</span>
+
+<strong>4. 比亚迪(002594)</strong> — 新能源汽车<br>
+关注理由：销量创新高+机器人概念联动+技术面突破<br>
+当前价：<span class="good">278.30 (+1.56%)</span>
+
+<div class="plain-text">
+  <strong>这些不是推荐！</strong>只是从多个维度筛出来的"值得观察"的标的。你可以加入自选股，明天看走势再决定。记住：<strong>观察 ≠ 买入</strong>，永远要做自己的判断。
+</div>`
+  }
+};
+
+// Keyword definitions
+const KEYWORDS = {
+  '量比': '当天每分钟成交量与过去5天每分钟均量的比值。量比>2说明今天交易异常活跃，可能有大资金进出。',
+  '换手率': '一定时间内股票转手买卖的频率。换手率高说明交易活跃，低说明冷清。一般3%-7%算正常。',
+  '涨停': 'A股主板每天最多涨10%（创业板/科创板20%），达到上限就叫涨停，说明买盘非常强劲。',
+  '跌停': 'A股主板每天最多跌10%（创业板/科创板20%），达到下限就叫跌停，说明卖盘非常强劲。',
+  '五日均线': '最近5个交易日收盘价的平均值。股价在MA5上方说明近期趋势偏多，下方偏空。',
+  'PE': '市盈率，股价÷每股收益。PE=20意味着按当前盈利需要20年回本。PE越低理论上越"便宜"。',
+  'PB': '市净率，股价÷每股净资产。PB<1说明股价低于公司净资产，可能是低估。',
+  'ROE': '净资产收益率，净利润÷净资产。ROE越高说明公司赚钱能力越强。一般>15%算优秀。',
+  'MACD': '一种技术指标，通过快慢均线的交叉判断趋势。金叉(向上交叉)看多，死叉(向下交叉)看空。',
+  '北向资金': '通过沪港通/深港通流入A股的外资。北向资金净流入通常被看作外资看好A股的信号。',
+  '严重异动': '交易所对短期涨幅过大的股票发出的警告。10日涨100%或20日涨200%触发，可能面临停牌核查。',
+};
+
+let currentMode = 'normal';
+
+function switchMode(mode) {
+  currentMode = mode;
+  document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+  document.querySelector(`.mode-btn[onclick*="${mode}"]`).classList.add('active');
+  // Could modify agent behavior here
+}
+
+function addMessage(type, content) {
+  const chatArea = document.getElementById('chatArea');
+  const msg = document.createElement('div');
+  msg.className = `msg ${type}`;
+  msg.innerHTML = content;
+  chatArea.appendChild(msg);
+  chatArea.scrollTop = chatArea.scrollHeight;
+}
+
+function askQuick(key) {
+  const m = MESSAGES[key];
+  if (!m) return;
+  addMessage('user', m.user);
+  setTimeout(() => addMessage('agent', m.agent), 600);
+}
+
+function askSignal(type) {
+  const signals = {
+    abnormal: '哪些股票触发了严重异动？',
+    volume: '哪些涨停股量比异常？',
+    sector: '今天的板块轮动情况',
+    announce: '什么公告炸雷了？',
+  };
+  addMessage('user', signals[type] || '帮我看看这个信号');
+  setTimeout(() => {
+    if (type === 'abnormal') addMessage('agent', MESSAGES.abnormal.agent);
+    else if (type === 'sector') addMessage('agent', MESSAGES.sector.agent);
+    else addMessage('agent', '我来帮你分析这个信号...（功能开发中，敬请期待）');
+  }, 600);
+}
+
+function sendMessage() {
+  const input = document.getElementById('userInput');
+  const text = input.value.trim();
+  if (!text) return;
+  addMessage('user', text);
+  input.value = '';
+
+  // Simple keyword matching for demo
+  setTimeout(() => {
+    if (text.includes('MA5') || text.includes('ma5') || text.includes('均线') || text.includes('五日')) {
+      addMessage('agent', MESSAGES.ma5.agent);
+    } else if (text.includes('异动') || text.includes('涨幅')) {
+      addMessage('agent', MESSAGES.abnormal.agent);
+    } else if (text.includes('量比') || text.includes('换手率') || text.includes('PE') || text.includes('什么是')) {
+      addMessage('agent', MESSAGES.explain.agent);
+    } else if (text.includes('板块') || text.includes('轮动') || text.includes('概念')) {
+      addMessage('agent', MESSAGES.sector.agent);
+    } else if (text.includes('亏') || text.includes('跌') || text.includes('怎么办') || text.includes('割肉')) {
+      addMessage('agent', MESSAGES.comfort.agent);
+    } else if (text.includes('关注') || text.includes('推荐') || text.includes('明天')) {
+      addMessage('agent', MESSAGES.watch.agent);
+    } else {
+      addMessage('agent', `我理解你在问"<strong>${text}</strong>"。<br><br>
+        目前我是演示版本，你可以试试问我：<br>
+        · "帮我算茅台明天的MA5"<br>
+        · "宁德时代会不会触发异动"<br>
+        · "什么是量比"<br>
+        · "今天的板块轮动"<br>
+        · "今天亏惨了怎么办"<br>
+        · "明天有什么值得关注的"<br><br>
+        完整版接入AI后，我可以回答任何股票问题！`);
+    }
+  }, 800);
+}
+
+function switchTab(el, tabId) {
+  document.querySelectorAll('.right-tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  document.querySelectorAll('.tab-pane').forEach(p => p.style.display = 'none');
+  document.getElementById(tabId).style.display = 'block';
+}
+</script>
+</body>
+</html>

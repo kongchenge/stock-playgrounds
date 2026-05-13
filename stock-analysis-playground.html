@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI 股票分析 Agent - Playground</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+:root {
+  --bg: #0d1117; --surface: #161b22; --border: #30363d;
+  --text: #e6edf3; --muted: #8b949e; --accent: #58a6ff;
+  --green: #3fb950; --red: #f85149; --yellow: #d29922;
+  --purple: #bc8cff; --orange: #f0883e;
+}
+body { font-family: -apple-system, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+
+.header { padding: 12px 20px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+.header h1 { font-size: 16px; font-weight: 600; }
+.header .badge { background: var(--accent); color: #000; font-size: 11px; padding: 2px 8px; border-radius: 10px; font-weight: 600; }
+.header .tag { color: var(--muted); font-size: 12px; margin-left: auto; }
+
+.main { flex: 1; display: flex; overflow: hidden; }
+
+.controls { width: 340px; border-right: 1px solid var(--border); overflow-y: auto; padding: 16px; flex-shrink: 0; }
+.section { margin-bottom: 20px; }
+.section-title { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 10px; display: flex; align-items: center; gap: 6px; }
+.section-title .new-tag { background: var(--orange); color: #000; font-size: 9px; padding: 1px 6px; border-radius: 8px; font-weight: 700; text-transform: uppercase; letter-spacing: 0; }
+.stock-input-wrap { position: relative; }
+.stock-input { width: 100%; padding: 10px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; color: var(--text); font-size: 14px; outline: none; }
+.stock-input:focus { border-color: var(--accent); }
+.stock-input::placeholder { color: var(--muted); }
+.suggestions { position: absolute; top: 100%; left: 0; right: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; margin-top: 4px; z-index: 10; display: none; max-height: 200px; overflow-y: auto; }
+.suggestions.show { display: block; }
+.suggestion-item { padding: 8px 12px; cursor: pointer; font-size: 13px; display: flex; justify-content: space-between; }
+.suggestion-item:hover { background: #1f2937; }
+.suggestion-item .code { color: var(--accent); font-family: monospace; }
+.suggestion-item .name { color: var(--muted); }
+
+.chip-group { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { padding: 6px 14px; border-radius: 20px; border: 1px solid var(--border); background: transparent; color: var(--muted); font-size: 13px; cursor: pointer; transition: all 0.2s; }
+.chip:hover { border-color: var(--accent); color: var(--text); }
+.chip.active { background: var(--accent); color: #000; border-color: var(--accent); font-weight: 500; }
+
+.radio-group { display: flex; flex-direction: column; gap: 8px; }
+.radio-item { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 8px; cursor: pointer; border: 1px solid var(--border); transition: all 0.2s; }
+.radio-item:hover { border-color: var(--accent); }
+.radio-item.active { border-color: var(--accent); background: rgba(88,166,255,0.08); }
+.radio-dot { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--border); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.radio-item.active .radio-dot { border-color: var(--accent); }
+.radio-item.active .radio-dot::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.radio-label { font-size: 13px; }
+.radio-desc { font-size: 11px; color: var(--muted); }
+
+.select-wrap { position: relative; }
+.custom-select { width: 100%; padding: 10px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; color: var(--text); font-size: 13px; cursor: pointer; appearance: none; -webkit-appearance: none; }
+.select-arrow { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+
+.slider-wrap { display: flex; align-items: center; gap: 12px; }
+.slider { flex: 1; -webkit-appearance: none; height: 4px; background: var(--border); border-radius: 2px; outline: none; }
+.slider::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--accent); cursor: pointer; }
+.slider-val { font-family: monospace; font-size: 13px; color: var(--accent); min-width: 24px; text-align: right; }
+
+.toggle-row { display: flex; align-items: center; justify-content: space-between; padding: 6px 0; }
+.toggle-label { font-size: 13px; }
+.toggle { width: 40px; height: 22px; background: var(--border); border-radius: 11px; cursor: pointer; position: relative; transition: background 0.2s; }
+.toggle.on { background: var(--accent); }
+.toggle::after { content: ''; position: absolute; width: 18px; height: 18px; background: #fff; border-radius: 50%; top: 2px; left: 2px; transition: transform 0.2s; }
+.toggle.on::after { transform: translateX(18px); }
+
+/* Price history inputs */
+.price-history { display: flex; flex-direction: column; gap: 6px; }
+.price-row { display: flex; align-items: center; gap: 8px; }
+.price-row label { font-size: 11px; color: var(--muted); min-width: 60px; }
+.price-row input { flex: 1; padding: 6px 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-size: 12px; font-family: monospace; outline: none; }
+.price-row input:focus { border-color: var(--accent); }
+
+.preview-panel { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+.preview-header { padding: 12px 20px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.preview-header span { font-size: 12px; color: var(--muted); }
+.preview-header .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+.preview-area { flex: 1; overflow-y: auto; padding: 20px; display: flex; justify-content: center; }
+
+.card { width: 100%; max-width: 640px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.card-header { padding: 20px 24px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 16px; }
+.stock-icon { width: 48px; height: 48px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 700; }
+.stock-info h2 { font-size: 18px; font-weight: 600; }
+.stock-info .meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.price-block { margin-left: auto; text-align: right; }
+.price-block .price { font-size: 24px; font-weight: 700; font-family: monospace; }
+.price-block .change { font-size: 13px; font-family: monospace; }
+.price-block .change.up { color: var(--green); }
+.price-block .change.down { color: var(--red); }
+
+.card-body { padding: 20px 24px; }
+.analysis-section { margin-bottom: 20px; }
+.analysis-section:last-child { margin-bottom: 0; }
+.section-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.section-icon { width: 24px; height: 24px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 12px; }
+.section-head h3 { font-size: 14px; font-weight: 600; }
+.section-head .score { margin-left: auto; font-size: 12px; padding: 2px 10px; border-radius: 10px; font-weight: 600; }
+.score-high { background: rgba(63,185,80,0.15); color: var(--green); }
+.score-mid { background: rgba(210,153,34,0.15); color: var(--yellow); }
+.score-low { background: rgba(248,81,73,0.15); color: var(--red); }
+
+.analysis-text { font-size: 13px; line-height: 1.7; color: var(--muted); }
+.analysis-text strong { color: var(--text); }
+.metric-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
+.metric { background: rgba(255,255,255,0.03); border-radius: 8px; padding: 10px; text-align: center; }
+.metric .label { font-size: 11px; color: var(--muted); }
+.metric .value { font-size: 15px; font-weight: 600; font-family: monospace; margin-top: 2px; }
+.metric .value.up { color: var(--green); }
+.metric .value.down { color: var(--red); }
+.metric .value.warn { color: var(--yellow); }
+.metric .value.danger { color: var(--red); }
+
+.card-footer { padding: 16px 24px; border-top: 1px solid var(--border); }
+.disclaimer { font-size: 11px; color: var(--muted); line-height: 1.6; display: flex; gap: 8px; align-items: flex-start; }
+.disclaimer-icon { color: var(--yellow); flex-shrink: 0; margin-top: 1px; }
+
+/* Alert box */
+.alert-box { padding: 14px 16px; border-radius: 8px; margin-bottom: 16px; font-size: 13px; line-height: 1.6; }
+.alert-danger { background: rgba(248,81,73,0.1); border: 1px solid rgba(248,81,73,0.3); color: var(--red); }
+.alert-warn { background: rgba(210,153,34,0.1); border: 1px solid rgba(210,153,34,0.3); color: var(--yellow); }
+.alert-safe { background: rgba(63,185,80,0.1); border: 1px solid rgba(63,185,80,0.3); color: var(--green); }
+.alert-box .alert-title { font-weight: 600; font-size: 14px; margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
+
+.chat-section { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 16px; }
+.chat-bubble { padding: 12px 16px; border-radius: 12px; margin-bottom: 10px; font-size: 13px; line-height: 1.6; max-width: 85%; }
+.chat-user { background: rgba(88,166,255,0.12); margin-left: auto; border-bottom-right-radius: 4px; }
+.chat-agent { background: rgba(255,255,255,0.05); border-bottom-left-radius: 4px; color: var(--muted); }
+.chat-agent strong { color: var(--text); }
+
+.prompt-bar { border-top: 1px solid var(--border); flex-shrink: 0; }
+.prompt-header { display: flex; align-items: center; justify-content: space-between; padding: 8px 16px; }
+.prompt-header span { font-size: 12px; color: var(--muted); }
+.copy-btn { padding: 4px 12px; background: var(--accent); color: #000; border: none; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; }
+.copy-btn:hover { opacity: 0.9; }
+.copy-btn.copied { background: var(--green); }
+.prompt-output { padding: 0 16px 12px; font-family: 'Cascadia Code', 'Fira Code', monospace; font-size: 12px; color: var(--muted); line-height: 1.6; max-height: 80px; overflow-y: auto; white-space: pre-wrap; }
+
+.presets { display: flex; gap: 8px; margin-bottom: 16px; }
+.preset-btn { padding: 6px 12px; border-radius: 6px; border: 1px solid var(--border); background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; transition: all 0.2s; }
+.preset-btn:hover { border-color: var(--accent); color: var(--text); }
+.preset-btn.active { border-color: var(--accent); background: rgba(88,166,255,0.1); color: var(--accent); }
+
+/* MA5 result table */
+.ma-result { width: 100%; border-collapse: collapse; margin-top: 10px; }
+.ma-result th, .ma-result td { padding: 8px 12px; text-align: center; font-size: 13px; border-bottom: 1px solid var(--border); }
+.ma-result th { color: var(--muted); font-weight: 500; font-size: 11px; text-transform: uppercase; }
+.ma-result td { font-family: monospace; }
+
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+
+@keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.6; } }
+.card { animation: fadeIn 0.3s ease; }
+.pulse { animation: pulse 1.5s ease-in-out infinite; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>AI 股票分析 Agent</h1>
+  <span class="badge">Playground</span>
+  <span class="tag">智能投研问答原型 v0.2 | 异动预警 + MA5 预测</span>
+</div>
+
+<div class="main">
+  <div class="controls">
+    <div class="section">
+      <div class="section-title">预设场景</div>
+      <div class="presets">
+        <button class="preset-btn active" onclick="applyPreset('quick')">快速查询</button>
+        <button class="preset-btn" onclick="applyPreset('deep')">深度研报</button>
+        <button class="preset-btn" onclick="applyPreset('alert')">异动预警</button>
+        <button class="preset-btn" onclick="applyPreset('ma')">均线预测</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">股票选择</div>
+      <div class="stock-input-wrap">
+        <input type="text" class="stock-input" id="stockInput" placeholder="输入股票名称或代码..." oninput="onStockInput()" onfocus="showSuggestions()" onblur="setTimeout(()=>hideSuggestions(),200)">
+        <div class="suggestions" id="suggestions"></div>
+      </div>
+    </div>
+
+    <!-- NEW: Recent price history for calculations -->
+    <div class="section">
+      <div class="section-title">近5日收盘价 <span class="new-tag">NEW</span></div>
+      <div class="price-history" id="priceHistory">
+        <div class="price-row"><label>5天前(D-5)</label><input type="number" step="0.01" id="p5" oninput="updateAll()"></div>
+        <div class="price-row"><label>4天前(D-4)</label><input type="number" step="0.01" id="p4" oninput="updateAll()"></div>
+        <div class="price-row"><label>3天前(D-3)</label><input type="number" step="0.01" id="p3" oninput="updateAll()"></div>
+        <div class="price-row"><label>前天(D-2)</label><input type="number" step="0.01" id="p2" oninput="updateAll()"></div>
+        <div class="price-row"><label>昨天(D-1)</label><input type="number" step="0.01" id="p1" oninput="updateAll()"></div>
+      </div>
+    </div>
+
+    <!-- NEW: Calculation tools -->
+    <div class="section">
+      <div class="section-title">计算工具 <span class="new-tag">NEW</span></div>
+      <div class="chip-group" id="calcTools">
+        <button class="chip active" data-val="abnormal" onclick="toggleCalcChip(this)">异动预警</button>
+        <button class="chip active" data-val="ma5" onclick="toggleCalcChip(this)">MA5预测</button>
+      </div>
+    </div>
+
+    <!-- NEW: Abnormal movement settings -->
+    <div class="section" id="abnormalSettings">
+      <div class="section-title">异动预警设置</div>
+      <div class="radio-group" id="boardType">
+        <div class="radio-item active" data-val="main" onclick="selectRadio('boardType', this)">
+          <div class="radio-dot"></div>
+          <div><div class="radio-label">主板 / 创业板</div><div class="radio-desc">10日涨幅≥100% 或 20日涨幅≥200%</div></div>
+        </div>
+        <div class="radio-item" data-val="st" onclick="selectRadio('boardType', this)">
+          <div class="radio-dot"></div>
+          <div><div class="radio-label">ST / *ST 股票</div><div class="radio-desc">10日涨幅≥50% 或 20日涨幅≥100%</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">分析维度</div>
+      <div class="chip-group" id="dimensions">
+        <button class="chip active" data-val="fundamental" onclick="toggleChip(this)">基本面</button>
+        <button class="chip active" data-val="technical" onclick="toggleChip(this)">技术面</button>
+        <button class="chip active" data-val="sentiment" onclick="toggleChip(this)">舆情面</button>
+        <button class="chip" data-val="valuation" onclick="toggleChip(this)">估值</button>
+        <button class="chip" data-val="risk" onclick="toggleChip(this)">风险</button>
+        <button class="chip" data-val="catalyst" onclick="toggleChip(this)">催化剂</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">分析深度</div>
+      <div class="radio-group" id="depth">
+        <div class="radio-item" data-val="brief" onclick="selectRadio('depth', this)">
+          <div class="radio-dot"></div>
+          <div><div class="radio-label">简要摘要</div><div class="radio-desc">一段话概括，适合快速浏览</div></div>
+        </div>
+        <div class="radio-item active" data-val="standard" onclick="selectRadio('depth', this)">
+          <div class="radio-dot"></div>
+          <div><div class="radio-label">标准分析</div><div class="radio-desc">多维度结构化分析，含关键指标</div></div>
+        </div>
+        <div class="radio-item" data-val="deep" onclick="selectRadio('depth', this)">
+          <div class="radio-dot"></div>
+          <div><div class="radio-label">深度研报</div><div class="radio-desc">完整研报格式，含历史对比与预测</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">回复风格</div>
+      <div class="select-wrap">
+        <select class="custom-select" id="style" onchange="updateAll()">
+          <option value="professional">专业研报 — 像基金经理那样分析</option>
+          <option value="casual" selected>通俗易懂 — 像雪球大V那样讲解</option>
+          <option value="academic">严谨学术 — 像论文摘要那样表述</option>
+        </select>
+        <span class="select-arrow">&#9662;</span>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">时间跨度</div>
+      <div class="chip-group" id="timeframe">
+        <button class="chip active" data-val="short" onclick="selectSingle('timeframe', this)">短期(1月)</button>
+        <button class="chip" data-val="medium" onclick="selectSingle('timeframe', this)">中期(3月)</button>
+        <button class="chip" data-val="long" onclick="selectSingle('timeframe', this)">长期(1年)</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">置信度阈值</div>
+      <div class="slider-wrap">
+        <input type="range" class="slider" id="confidence" min="0" max="100" value="70" oninput="updateAll()">
+        <span class="slider-val" id="confidenceVal">70</span>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">附加选项</div>
+      <div class="toggle-row">
+        <span class="toggle-label">显示数据来源</span>
+        <div class="toggle on" id="toggleSources" onclick="toggleSwitch(this)"></div>
+      </div>
+      <div class="toggle-row">
+        <span class="toggle-label">风险提示</span>
+        <div class="toggle on" id="toggleDisclaimer" onclick="toggleSwitch(this)"></div>
+      </div>
+      <div class="toggle-row">
+        <span class="toggle-label">记忆用户偏好</span>
+        <div class="toggle" id="toggleMemory" onclick="toggleSwitch(this)"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="preview-panel">
+    <div class="preview-header">
+      <div class="dot"></div>
+      <span>实时预览</span>
+    </div>
+    <div class="preview-area">
+      <div id="cardContainer"></div>
+    </div>
+  </div>
+</div>
+
+<div class="prompt-bar">
+  <div class="prompt-header">
+    <span>Generated Prompt</span>
+    <button class="copy-btn" id="copyBtn" onclick="copyPrompt()">Copy Prompt</button>
+  </div>
+  <div class="prompt-output" id="promptOutput"></div>
+</div>
+
+<script>
+// Stock database with simulated 5-day price history
+const STOCKS = [
+  { code: '600519', name: '贵州茅台', market: 'SH', sector: '白酒', price: 1688.00, change: 2.35, pe: 33.2, pb: 10.8, roe: 32.5, revenue: '1505亿', profit: '747亿', debt: 21.3, icon: '茅', color: '#e74c3c', history: [1620, 1635, 1655, 1648, 1688] },
+  { code: '000858', name: '五粮液', market: 'SZ', sector: '白酒', price: 152.60, change: -1.12, pe: 22.1, pb: 6.2, roe: 28.1, revenue: '832亿', profit: '302亿', debt: 18.7, icon: '五', color: '#e67e22', history: [158, 156, 154, 155, 152.6] },
+  { code: '300750', name: '宁德时代', market: 'SZ', sector: '新能源', price: 218.50, change: 3.78, pe: 25.6, pb: 7.1, roe: 27.8, revenue: '4009亿', profit: '467亿', debt: 58.2, icon: '宁', color: '#2ecc71', history: [195, 200, 208, 210, 218.5] },
+  { code: '002594', name: '比亚迪', market: 'SZ', sector: '新能源汽车', price: 278.30, change: 1.56, pe: 28.4, pb: 5.9, roe: 20.3, revenue: '6023亿', profit: '300亿', debt: 75.1, icon: '比', color: '#3498db', history: [260, 265, 270, 275, 278.3] },
+  { code: '601318', name: '中国平安', market: 'SH', sector: '保险', price: 52.80, change: -0.45, pe: 9.2, pb: 1.1, roe: 12.1, revenue: '9138亿', profit: '856亿', debt: 89.2, icon: '平', color: '#f39c12', history: [53.5, 53.2, 53.0, 53.1, 52.8] },
+  { code: 'AAPL', name: '苹果', market: 'US', sector: '科技', price: 198.50, change: 0.82, pe: 31.5, pb: 45.2, roe: 147.9, revenue: '$394B', profit: '$101B', debt: 82.1, icon: '', color: '#95a5a6', history: [192, 194, 196, 197, 198.5] },
+  { code: 'TSLA', name: '特斯拉', market: 'US', sector: '新能源汽车', price: 245.20, change: -2.15, pe: 62.3, pb: 15.8, roe: 25.3, revenue: '$97B', profit: '$15B', debt: 44.2, icon: 'T', color: '#e74c3c', history: [260, 255, 250, 248, 245.2] },
+  { code: 'NVDA', name: '英伟达', market: 'US', sector: '半导体', price: 875.40, change: 4.23, pe: 68.1, pb: 42.3, roe: 62.1, revenue: '$61B', profit: '$30B', debt: 41.5, icon: 'N', color: '#76b900', history: [800, 820, 840, 850, 875.4] },
+  { code: '00700', name: '腾讯控股', market: 'HK', sector: '互联网', price: 388.60, change: 1.28, pe: 24.8, pb: 5.6, roe: 22.6, revenue: '6090亿', profit: '1577亿', debt: 38.4, icon: '腾', color: '#1abc9c', history: [375, 378, 382, 384, 388.6] },
+  { code: '9988', name: '阿里巴巴', market: 'HK', sector: '电商', price: 82.35, change: -0.67, pe: 11.2, pb: 1.8, roe: 16.1, revenue: '9412亿', profit: '797亿', debt: 35.7, icon: '阿', color: '#ff6600', history: [85, 84, 83, 83, 82.35] },
+];
+
+const ANALYSIS_TEMPLATES = {
+  fundamental: {
+    title: '基本面分析', icon: '&#9733;', iconBg: 'rgba(88,166,255,0.15)',
+    getText: (s) => `<strong>${s.name}</strong>所处${s.sector}行业，最新财报显示营收<strong>${s.revenue}</strong>，净利润<strong>${s.profit}</strong>。当前市盈率<strong>${s.pe}x</strong>，市净率<strong>${s.pb}x</strong>，ROE达<strong>${s.roe}%</strong>，资产负债率${s.debt}%${s.debt > 60 ? '（偏高，需关注偿债能力）' : '（处于合理区间）'}。${s.roe > 25 ? '盈利能力突出，属于行业龙头级别。' : s.roe > 15 ? '盈利能力良好，处于行业中上水平。' : '盈利能力一般，需关注改善空间。'}`,
+    getScore: (s) => s.roe > 25 ? 'high' : s.roe > 15 ? 'mid' : 'low',
+    getScoreText: (s) => s.roe > 25 ? '优秀' : s.roe > 15 ? '良好' : '一般'
+  },
+  technical: {
+    title: '技术面分析', icon: '&#9650;', iconBg: 'rgba(63,185,80,0.15)',
+    getText: (s) => {
+      const trend = s.change > 0;
+      return `近期走势${trend ? '偏强' : '偏弱'}，最新收盘<strong>${s.price}</strong>，日涨跌幅<strong>${s.change > 0 ? '+' : ''}${s.change}%</strong>。从均线系统看，股价${trend ? '站上' : '跌破'}5日和20日均线，MACD指标${trend ? '金叉形态，多头占优' : '死叉形态，空头主导'}。成交量${trend ? '温和放大，资金流入明显' : '有所萎缩，观望情绪浓厚'}。RSI指标处于${40 + Math.abs(s.change) * 5}附近，${s.change > 2 ? '接近超买区域，短期或有回调压力' : s.change < -2 ? '接近超卖区域，可能存在反弹机会' : '处于中性区间，方向待选择'}。`;
+    },
+    getScore: (s) => s.change > 1 ? 'high' : s.change > -1 ? 'mid' : 'low',
+    getScoreText: (s) => s.change > 1 ? '偏多' : s.change > -1 ? '中性' : '偏空'
+  },
+  sentiment: {
+    title: '舆情分析', icon: '&#9786;', iconBg: 'rgba(188,140,255,0.15)',
+    getText: (s) => `近7天市场情绪${s.change > 0 ? '偏乐观' : '偏谨慎'}。社交媒体讨论热度${s.pe > 30 ? '较高' : '适中'}，机构关注度${s.roe > 20 ? '持续提升' : '保持稳定'}。近期${s.sector}板块${s.change > 0 ? '受到政策利好提振，资金关注度上升' : '面临一定调整压力，市场分歧加大'}。分析师一致预期${s.change > 0 ? '偏乐观' : '中性偏谨慎'}，目标价中枢${(s.price * (1 + (s.change > 0 ? 0.15 : -0.05))).toFixed(2)}。`,
+    getScore: (s) => s.change > 1 ? 'high' : s.change > -1 ? 'mid' : 'low',
+    getScoreText: (s) => s.change > 1 ? '积极' : s.change > -1 ? '中性' : '谨慎'
+  },
+  valuation: {
+    title: '估值分析', icon: '&#36;', iconBg: 'rgba(210,153,34,0.15)',
+    getText: (s) => `当前PE<strong>${s.pe}x</strong>，处于近5年${s.pe > 30 ? '中高位' : s.pe > 15 ? '中位' : '低位'}水平。PB<strong>${s.pb}x</strong>，结合ROE ${s.roe}%计算，PB/ROE比值为${(s.pb/s.roe*100).toFixed(1)}%，${s.pb/s.roe < 0.3 ? '估值性价比突出' : s.pb/s.roe < 0.5 ? '估值合理' : '估值偏高，需业绩增长支撑'}。`,
+    getScore: (s) => s.pe < 20 ? 'high' : s.pe < 35 ? 'mid' : 'low',
+    getScoreText: (s) => s.pe < 20 ? '低估' : s.pe < 35 ? '合理' : '偏高'
+  },
+  risk: {
+    title: '风险提示', icon: '&#9888;', iconBg: 'rgba(248,81,73,0.15)',
+    getText: (s) => `需关注以下风险：${s.debt > 60 ? `<strong>资产负债率${s.debt}%偏高</strong>，存在偿债压力；` : ''}${s.pe > 40 ? `<strong>当前估值${s.pe}x处于高位</strong>，若业绩不及预期可能面临估值回调；` : ''}${s.change < -2 ? `<strong>近期股价下跌${Math.abs(s.change)}%</strong>，技术面走弱需警惕趋势性下跌；` : ''}行业政策变化风险、宏观经济波动风险等。`,
+    getScore: (s) => s.debt < 40 && s.pe < 25 ? 'high' : s.debt < 60 ? 'mid' : 'low',
+    getScoreText: (s) => s.debt < 40 && s.pe < 25 ? '低风险' : s.debt < 60 ? '中风险' : '高风险'
+  },
+  catalyst: {
+    title: '潜在催化剂', icon: '&#9889;', iconBg: 'rgba(210,153,34,0.15)',
+    getText: (s) => `近期潜在催化剂包括：${s.sector === '新能源' || s.sector === '新能源汽车' ? '碳中和政策、新能源补贴、海外拓展；' : s.sector === '白酒' ? '消费复苏、节假日旺季、提价预期；' : s.sector === '科技' || s.sector === '半导体' ? 'AI产业浪潮、国产替代、新产能；' : s.sector === '互联网' || s.sector === '电商' ? '平台经济政策转暖、AI应用落地；' : '行业政策利好、业绩超预期。'}`,
+    getScore: (s) => s.change > 0 && s.roe > 20 ? 'high' : 'mid',
+    getScoreText: (s) => s.change > 0 && s.roe > 20 ? '较多' : '一般'
+  }
+};
+
+const state = {
+  stock: STOCKS[0],
+  dimensions: ['fundamental', 'technical', 'sentiment'],
+  depth: 'standard',
+  style: 'casual',
+  timeframe: 'short',
+  confidence: 70,
+  showSources: true,
+  showDisclaimer: true,
+  memory: false,
+  calcTools: ['abnormal', 'ma5'],
+  boardType: 'main',
+  priceHistory: [0,0,0,0,0], // D-5 to D-1
+};
+
+const PRESETS = {
+  quick: { dimensions: ['fundamental', 'technical'], depth: 'brief', style: 'casual', timeframe: 'short', confidence: 60, showSources: false, showDisclaimer: true, memory: false, calcTools: ['abnormal', 'ma5'] },
+  deep: { dimensions: ['fundamental', 'technical', 'sentiment', 'valuation', 'risk', 'catalyst'], depth: 'deep', style: 'professional', timeframe: 'long', confidence: 85, showSources: true, showDisclaimer: true, memory: true, calcTools: ['abnormal', 'ma5'] },
+  alert: { dimensions: ['risk', 'technical'], depth: 'standard', style: 'casual', timeframe: 'short', confidence: 80, showSources: true, showDisclaimer: true, memory: false, calcTools: ['abnormal'] },
+  ma: { dimensions: ['technical'], depth: 'standard', style: 'casual', timeframe: 'short', confidence: 70, showSources: true, showDisclaimer: true, memory: false, calcTools: ['ma5'] },
+};
+
+// === Calculation Engine ===
+
+// Abnormal movement rules (China A-shares)
+const ABNORMAL_RULES = {
+  main: { d10: 100, d20: 200 },  // 10-day 100%, 20-day 200%
+  st:   { d10: 50,  d20: 100 },  // ST: 10-day 50%, 20-day 100%
+};
+
+function calcAbnormalAlert(prices, currentPrice, boardType) {
+  // prices = array of historical closing prices [D-N ... D-1]
+  // currentPrice = today's close
+  const rules = ABNORMAL_RULES[boardType];
+  const results = [];
+
+  // For 10-day check: need price from 10 days ago
+  // For 20-day check: need price from 20 days ago
+  // We simulate with available data and extrapolate
+
+  // 10-day abnormal: cumulative increase from 10 trading days ago
+  // If we have 5 days of history, we simulate the 10-day-ago price
+  // by assuming the stock started at a base price
+  const basePrice10 = prices.length >= 10 ? prices[prices.length - 10] : prices[0] * 0.85; // estimate
+  const basePrice20 = prices.length >= 20 ? prices[prices.length - 20] : prices[0] * 0.70; // estimate
+
+  const cumChange10 = ((currentPrice - basePrice10) / basePrice10 * 100);
+  const cumChange20 = ((currentPrice - basePrice20) / basePrice20 * 100);
+
+  // Max price tomorrow before triggering
+  const maxPrice10 = basePrice10 * (1 + rules.d10 / 100);
+  const maxPrice20 = basePrice20 * (1 + rules.d20 / 100);
+  const maxPrice = Math.min(maxPrice10, maxPrice20);
+  const maxChangePct = ((maxPrice - currentPrice) / currentPrice * 100);
+
+  // Remaining room
+  const room10 = rules.d10 - cumChange10;
+  const room20 = rules.d20 - cumChange20;
+
+  return {
+    cumChange10: cumChange10.toFixed(2),
+    cumChange20: cumChange20.toFixed(2),
+    maxPrice10: maxPrice10.toFixed(2),
+    maxPrice20: maxPrice20.toFixed(2),
+    maxPrice: maxPrice.toFixed(2),
+    maxChangePct: maxChangePct.toFixed(2),
+    room10: room10.toFixed(2),
+    room20: room20.toFixed(2),
+    isDanger10: cumChange10 >= rules.d10 * 0.8,
+    isDanger20: cumChange20 >= rules.d20 * 0.8,
+    isTriggered10: cumChange10 >= rules.d10,
+    isTriggered20: cumChange20 >= rules.d20,
+    rules: rules,
+  };
+}
+
+// 5-day Moving Average prediction
+function calcMA5(prices, currentPrice) {
+  // prices = [D-5, D-4, D-3, D-2, D-1] (5 days before today)
+  // currentPrice = today's close (D-0)
+
+  // Current MA5 = average of D-4, D-3, D-2, D-1, D-0
+  const recent5 = [prices[1], prices[2], prices[3], prices[4], currentPrice];
+  const currentMA5 = recent5.reduce((a, b) => a + b, 0) / 5;
+
+  // Next day MA5 = average of D-3, D-2, D-1, D-0, D+1
+  // D+1 is unknown, so we calculate: what D+1 needs to be for MA5 = X
+  const sum4 = prices[2] + prices[3] + prices[4] + currentPrice; // last 4 known
+
+  // Predict MA5 if tomorrow's price = currentPrice (flat)
+  const flatMA5 = (sum4 + currentPrice) / 5;
+
+  // Predict MA5 if tomorrow's price = currentPrice * (1 + change%)
+  const up1pctMA5 = (sum4 + currentPrice * 1.01) / 5;
+  const down1pctMA5 = (sum4 + currentPrice * 0.99) / 5;
+
+  // Price needed for MA5 to reach specific targets
+  const priceForMA5 = (targetMA5) => targetMA5 * 5 - sum4;
+
+  // MA5 trend
+  const prevMA5 = [prices[0], prices[1], prices[2], prices[3], prices[4]].reduce((a, b) => a + b, 0) / 5;
+  const trend = currentMA5 > prevMA5 ? 'up' : currentMA5 < prevMA5 ? 'down' : 'flat';
+
+  return {
+    currentMA5: currentMA5.toFixed(2),
+    prevMA5: prevMA5.toFixed(2),
+    trend,
+    flatMA5: flatMA5.toFixed(2),
+    up1pctMA5: up1pctMA5.toFixed(2),
+    down1pctMA5: down1pctMA5.toFixed(2),
+    priceForMA5,
+    sum4: sum4.toFixed(2),
+    recent5,
+  };
+}
+
+// === UI Functions ===
+
+function applyPreset(name) {
+  const p = PRESETS[name];
+  Object.assign(state, p);
+  document.querySelectorAll('.chip[data-val]').forEach(c => {
+    c.classList.toggle('active', p.dimensions.includes(c.dataset.val));
+  });
+  selectRadio('depth', document.querySelector(`#depth .radio-item[data-val="${p.depth}"]`));
+  document.getElementById('style').value = p.style;
+  selectSingle('timeframe', document.querySelector(`#timeframe .chip[data-val="${p.timeframe}"]`));
+  document.getElementById('confidence').value = p.confidence;
+  document.getElementById('toggleSources').classList.toggle('on', p.showSources);
+  document.getElementById('toggleDisclaimer').classList.toggle('on', p.showDisclaimer);
+  document.getElementById('toggleMemory').classList.toggle('on', p.memory);
+  // Update calc tool chips
+  document.querySelectorAll('#calcTools .chip').forEach(c => {
+    c.classList.toggle('active', p.calcTools.includes(c.dataset.val));
+  });
+  state.calcTools = p.calcTools;
+  document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+  document.querySelector(`.preset-btn[onclick*="${name}"]`).classList.add('active');
+  updateAll();
+}
+
+function toggleChip(el) {
+  el.classList.toggle('active');
+  state.dimensions = [...document.querySelectorAll('#dimensions .chip.active')].map(c => c.dataset.val);
+  updateAll();
+}
+
+function toggleCalcChip(el) {
+  el.classList.toggle('active');
+  state.calcTools = [...document.querySelectorAll('#calcTools .chip.active')].map(c => c.dataset.val);
+  updateAll();
+}
+
+function selectRadio(group, el) {
+  document.querySelectorAll(`#${group} .radio-item`).forEach(r => r.classList.remove('active'));
+  el.classList.add('active');
+  if (group === 'depth') state.depth = el.dataset.val;
+  if (group === 'boardType') state.boardType = el.dataset.val;
+  updateAll();
+}
+
+function selectSingle(group, el) {
+  document.querySelectorAll(`#${group} .chip`).forEach(c => c.classList.remove('active'));
+  el.classList.add('active');
+  state.timeframe = el.dataset.val;
+  updateAll();
+}
+
+function toggleSwitch(el) {
+  el.classList.toggle('on');
+  const id = el.id;
+  if (id === 'toggleSources') state.showSources = el.classList.contains('on');
+  if (id === 'toggleDisclaimer') state.showDisclaimer = el.classList.contains('on');
+  if (id === 'toggleMemory') state.memory = el.classList.contains('on');
+  updateAll();
+}
+
+function onStockInput() {
+  const val = document.getElementById('stockInput').value.trim().toLowerCase();
+  const box = document.getElementById('suggestions');
+  if (!val) { box.classList.remove('show'); return; }
+  const matches = STOCKS.filter(s => s.name.includes(val) || s.code.toLowerCase().includes(val) || s.market.toLowerCase().includes(val));
+  if (matches.length === 0) { box.classList.remove('show'); return; }
+  box.innerHTML = matches.map(s => `<div class="suggestion-item" onmousedown="selectStock('${s.code}')"><span class="name">${s.name}</span><span class="code">${s.code} · ${s.market}</span></div>`).join('');
+  box.classList.add('show');
+}
+
+function showSuggestions() { if (document.getElementById('stockInput').value.trim()) onStockInput(); }
+function hideSuggestions() { document.getElementById('suggestions').classList.remove('show'); }
+
+function selectStock(code) {
+  const stock = STOCKS.find(s => s.code === code);
+  if (!stock) return;
+  state.stock = stock;
+  document.getElementById('stockInput').value = `${stock.name} (${stock.code})`;
+  // Auto-fill price history
+  if (stock.history) {
+    stock.history.forEach((p, i) => {
+      document.getElementById(`p${5 - i}`).value = p;
+    });
+    state.priceHistory = [...stock.history];
+  }
+  hideSuggestions();
+  updateAll();
+}
+
+function readPriceHistory() {
+  state.priceHistory = [5,4,3,2,1].map(i => parseFloat(document.getElementById(`p${i}`).value) || 0);
+}
+
+// === Render ===
+
+function renderPreview() {
+  const s = state.stock;
+  readPriceHistory();
+  const prices = state.priceHistory;
+  const currentPrice = s.price;
+
+  const depthLabel = state.depth === 'brief' ? '简要' : state.depth === 'deep' ? '深度' : '标准';
+  const styleLabel = state.style === 'professional' ? '专业模式' : state.style === 'academic' ? '学术模式' : '通俗模式';
+  const tfLabel = state.timeframe === 'short' ? '1个月' : state.timeframe === 'medium' ? '3个月' : '1年';
+
+  // --- Abnormal Movement Alert Section ---
+  let abnormalHTML = '';
+  if (state.calcTools.includes('abnormal') && prices.some(p => p > 0)) {
+    const ab = calcAbnormalAlert(prices, currentPrice, state.boardType);
+    const alertClass = ab.isTriggered10 || ab.isTriggered20 ? 'alert-danger' : ab.isDanger10 || ab.isDanger20 ? 'alert-warn' : 'alert-safe';
+    const alertIcon = ab.isTriggered10 || ab.isTriggered20 ? '&#9888;' : ab.isDanger10 || ab.isDanger20 ? '&#9888;' : '&#10003;';
+    const alertTitle = ab.isTriggered10 || ab.isTriggered20 ? '已触发严重异动！' : ab.isDanger10 || ab.isDanger20 ? '接近异动红线' : '安全区间';
+
+    const boardName = state.boardType === 'st' ? 'ST/*ST' : '主板/创业板';
+    const rule10 = ABNORMAL_RULES[state.boardType].d10;
+    const rule20 = ABNORMAL_RULES[state.boardType].d20;
+
+    abnormalHTML = `
+      <div class="alert-box ${alertClass}">
+        <div class="alert-title">${alertIcon} ${alertTitle} (${boardName})</div>
+        <div style="margin-bottom:10px;font-size:12px;">
+          <strong>规则：</strong>10个交易日内累计涨幅≥${rule10}% 或 20个交易日内≥${rule20}% 触发严重异动
+        </div>
+        <table class="ma-result">
+          <tr><th>周期</th><th>当前累计涨幅</th><th>异动阈值</th><th>剩余空间</th><th>明日最高价</th></tr>
+          <tr>
+            <td>10日</td>
+            <td style="color:${ab.isDanger10 ? 'var(--red)' : ab.cumChange10 > 50 ? 'var(--yellow)' : 'var(--green)'}">${ab.cumChange10}%</td>
+            <td>${rule10}%</td>
+            <td style="color:${parseFloat(ab.room10) < 20 ? 'var(--red)' : 'var(--text)'}">${ab.room10}%</td>
+            <td style="color:var(--orange);font-weight:600;">${ab.maxPrice10}</td>
+          </tr>
+          <tr>
+            <td>20日</td>
+            <td style="color:${ab.isDanger20 ? 'var(--red)' : ab.cumChange20 > 100 ? 'var(--yellow)' : 'var(--green)'}">${ab.cumChange20}%</td>
+            <td>${rule20}%</td>
+            <td style="color:${parseFloat(ab.room20) < 30 ? 'var(--red)' : 'var(--text)'}">${ab.room20}%</td>
+            <td style="color:var(--orange);font-weight:600;">${ab.maxPrice20}</td>
+          </tr>
+        </table>
+        <div style="margin-top:10px;font-size:12px;padding:8px;background:rgba(255,255,255,0.03);border-radius:6px;">
+          <strong>结论：</strong>明天${s.name}最高可涨至 <strong style="color:var(--orange);font-size:16px;">${ab.maxPrice}</strong> 元（涨幅 <strong>${ab.maxChangePct}%</strong>），超过即触发严重异动警告。
+          ${ab.isTriggered10 || ab.isTriggered20 ? '<br><span style="color:var(--red);">⚠ 当前已处于异动区间，可能面临停牌核查或限制交易！</span>' : ''}
+        </div>
+      </div>`;
+  }
+
+  // --- MA5 Prediction Section ---
+  let ma5HTML = '';
+  if (state.calcTools.includes('ma5') && prices.some(p => p > 0) && prices[1] > 0) {
+    const ma = calcMA5(prices, currentPrice);
+    const priceForFlat = ma.priceForMA5(parseFloat(ma.currentMA5));
+    const priceForUp = ma.priceForMA5(parseFloat(ma.currentMA5) * 1.01);
+    const priceForDown = ma.priceForMA5(parseFloat(ma.currentMA5) * 0.99);
+
+    ma5HTML = `
+      <div class="analysis-section">
+        <div class="section-head">
+          <div class="section-icon" style="background:rgba(88,166,255,0.15)">&#8776;</div>
+          <h3>五日均线(MA5)预测</h3>
+          <span class="score ${ma.trend === 'up' ? 'score-high' : ma.trend === 'down' ? 'score-low' : 'score-mid'}">${ma.trend === 'up' ? '上行' : ma.trend === 'down' ? '下行' : '走平'}</span>
+        </div>
+        <div class="analysis-text">
+          当前MA5为 <strong>${ma.currentMA5}</strong>（前一日MA5: ${ma.prevMA5}，趋势${ma.trend === 'up' ? '向上' : ma.trend === 'down' ? '向下' : '走平'}）。
+          最近4天收盘价之和为 <strong>${ma.sum4}</strong>。
+        </div>
+        <table class="ma-result">
+          <tr><th>明日场景</th><th>预测收盘价</th><th>明日MA5</th><th>MA5变化</th></tr>
+          <tr>
+            <td>平盘(±0%)</td>
+            <td>${currentPrice.toFixed(2)}</td>
+            <td>${ma.flatMA5}</td>
+            <td style="color:${parseFloat(ma.flatMA5) >= parseFloat(ma.currentMA5) ? 'var(--green)' : 'var(--red)'}">${(parseFloat(ma.flatMA5) - parseFloat(ma.currentMA5) >= 0 ? '+' : '')}${(parseFloat(ma.flatMA5) - parseFloat(ma.currentMA5)).toFixed(2)}</td>
+          </tr>
+          <tr>
+            <td>涨1%</td>
+            <td>${(currentPrice * 1.01).toFixed(2)}</td>
+            <td>${ma.up1pctMA5}</td>
+            <td style="color:var(--green)">+${(parseFloat(ma.up1pctMA5) - parseFloat(ma.currentMA5)).toFixed(2)}</td>
+          </tr>
+          <tr>
+            <td>跌1%</td>
+            <td>${(currentPrice * 0.99).toFixed(2)}</td>
+            <td>${ma.down1pctMA5}</td>
+            <td style="color:var(--red)">${(parseFloat(ma.down1pctMA5) - parseFloat(ma.currentMA5)).toFixed(2)}</td>
+          </tr>
+        </table>
+        <div style="margin-top:10px;font-size:12px;padding:8px;background:rgba(255,255,255,0.03);border-radius:6px;">
+          <strong>关键价位：</strong><br>
+          若要明日MA5保持不变(≈${ma.currentMA5})，明日收盘价需为 <strong>${priceForFlat.toFixed(2)}</strong><br>
+          若要明日MA5上升1%，明日收盘价需为 <strong>${priceForUp.toFixed(2)}</strong><br>
+          <span style="color:var(--muted);">（公式：明日收盘价 = 目标MA5 × 5 - 最近4天收盘价之和）</span>
+        </div>
+      </div>`;
+  }
+
+  // --- Standard analysis sections ---
+  let sectionsHTML = '';
+  const dims = state.depth === 'brief' ? state.dimensions.slice(0, 2) : state.dimensions;
+  dims.forEach(dim => {
+    const t = ANALYSIS_TEMPLATES[dim];
+    if (!t) return;
+    const score = t.getScore(s);
+    const scoreText = t.getScoreText(s);
+    const scoreClass = score === 'high' ? 'score-high' : score === 'mid' ? 'score-mid' : 'score-low';
+    sectionsHTML += `
+      <div class="analysis-section">
+        <div class="section-head">
+          <div class="section-icon" style="background:${t.iconBg}">${t.icon}</div>
+          <h3>${t.title}</h3>
+          <span class="score ${scoreClass}">${scoreText}</span>
+        </div>
+        <div class="analysis-text">${t.getText(s)}</div>
+      </div>`;
+  });
+
+  const metricsHTML = state.depth !== 'brief' ? `
+    <div class="metric-grid">
+      <div class="metric"><div class="label">市盈率 PE</div><div class="value">${s.pe}x</div></div>
+      <div class="metric"><div class="label">市净率 PB</div><div class="value">${s.pb}x</div></div>
+      <div class="metric"><div class="label">ROE</div><div class="value ${s.roe > 20 ? 'up' : ''}">${s.roe}%</div></div>
+      <div class="metric"><div class="label">资产负债率</div><div class="value ${s.debt > 60 ? 'down' : ''}">${s.debt}%</div></div>
+      <div class="metric"><div class="label">营收</div><div class="value">${s.revenue}</div></div>
+      <div class="metric"><div class="label">净利润</div><div class="value">${s.profit}</div></div>
+    </div>` : '';
+
+  const disclaimerHTML = state.showDisclaimer ? `
+    <div class="card-footer">
+      <div class="disclaimer">
+        <span class="disclaimer-icon">&#9888;</span>
+        <span>以上分析基于公开数据，仅供参考学习，不构成任何投资建议。投资有风险，决策需谨慎。异动预警计算基于模拟数据，实际交易以交易所规则为准。</span>
+      </div>
+    </div>` : '';
+
+  const sourcesHTML = state.showSources ? `<div style="font-size:11px;color:var(--muted);margin-top:12px;padding-top:12px;border-top:1px solid var(--border);">数据来源：Wind、东方财富、同花顺 | 更新时间：${new Date().toLocaleDateString('zh-CN')}</div>` : '';
+
+  const chatHTML = state.depth === 'deep' ? `
+    <div class="chat-section">
+      <div class="chat-bubble chat-user">帮我分析一下${s.name}的${dims.map(d => ANALYSIS_TEMPLATES[d]?.title).filter(Boolean).join('、')}</div>
+      <div class="chat-bubble chat-agent">好的，我为你整理了<strong>${s.name}(${s.code})</strong>的${depthLabel}分析报告。从${dims.length}个维度来看，整体评价为<strong>${s.roe > 20 ? '偏积极' : '中性'}</strong>。以下是详细分析...</div>
+    </div>` : '';
+
+  document.getElementById('cardContainer').innerHTML = `
+    <div class="card">
+      <div class="card-header">
+        <div class="stock-icon" style="background:${s.color}22;color:${s.color}">${s.icon || s.name[0]}</div>
+        <div class="stock-info">
+          <h2>${s.name}</h2>
+          <div class="meta">${s.code} · ${s.market} · ${s.sector} | ${styleLabel} · ${tfLabel}视角</div>
+        </div>
+        <div class="price-block">
+          <div class="price">${s.price.toFixed(2)}</div>
+          <div class="change ${s.change >= 0 ? 'up' : 'down'}">${s.change >= 0 ? '+' : ''}${s.change}%</div>
+        </div>
+      </div>
+      <div class="card-body">
+        ${abnormalHTML}
+        ${ma5HTML}
+        ${sectionsHTML}
+        ${metricsHTML}
+        ${sourcesHTML}
+        ${chatHTML}
+      </div>
+      ${disclaimerHTML}
+    </div>`;
+}
+
+function updatePrompt() {
+  const s = state.stock;
+  const parts = [];
+  const dimNames = state.dimensions.map(d => ANALYSIS_TEMPLATES[d]?.title).filter(Boolean);
+  const depthMap = { brief: '简要摘要', standard: '标准结构化分析', deep: '深度完整研报' };
+  const styleMap = { professional: '专业风格', casual: '通俗风格', academic: '学术风格' };
+  const tfMap = { short: '短期1月', medium: '中期3月', long: '长期1年' };
+
+  parts.push(`分析${s.name}(${s.code})`);
+  parts.push(`维度：${dimNames.join('、')}`);
+  parts.push(`深度：${depthMap[state.depth]}`);
+  parts.push(`风格：${styleMap[state.style]}`);
+  parts.push(`时间：${tfMap[state.timeframe]}`);
+
+  if (state.calcTools.includes('abnormal')) {
+    parts.push(`计算${state.boardType === 'st' ? 'ST股' : ''}严重异动预警（10日/20日涨幅阈值、明日最高可涨价格）`);
+  }
+  if (state.calcTools.includes('ma5')) {
+    parts.push('计算五日均线MA5预测（明日不同涨跌场景下的MA5值、关键价位推算）');
+  }
+
+  if (state.confidence !== 70) parts.push(`置信度：${state.confidence}%`);
+  if (state.showDisclaimer) parts.push('附带风险提示');
+
+  document.getElementById('promptOutput').textContent = parts.join('。') + '。';
+}
+
+function copyPrompt() {
+  const text = document.getElementById('promptOutput').textContent;
+  navigator.clipboard.writeText(text).then(() => {
+    const btn = document.getElementById('copyBtn');
+    btn.textContent = 'Copied!';
+    btn.classList.add('copied');
+    setTimeout(() => { btn.textContent = 'Copy Prompt'; btn.classList.remove('copied'); }, 1500);
+  });
+}
+
+function updateAll() {
+  state.confidence = parseInt(document.getElementById('confidence').value);
+  document.getElementById('confidenceVal').textContent = state.confidence;
+  state.style = document.getElementById('style').value;
+  renderPreview();
+  updatePrompt();
+}
+
+// Init with default stock
+document.getElementById('stockInput').value = `${STOCKS[0].name} (${STOCKS[0].code})`;
+// Fill default price history
+STOCKS[0].history.forEach((p, i) => {
+  document.getElementById(`p${5 - i}`).value = p;
+});
+updateAll();
+</script>
+</body>
+</html>
